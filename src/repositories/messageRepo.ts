@@ -4,7 +4,7 @@ import type { Env } from "../types/env";
 export type MessageRow = {
   id: string;
   inbox_id: string;
-  message_id: string | null;
+  message_id: string | null; // RFC Message-ID header (maps to message_id_header column)
   from_addr: string | null;
   to_addr: string | null;
   subject: string | null;
@@ -33,12 +33,14 @@ export type AttachmentMetaRow = {
 export async function findMessageByMessageId(
   env: Env,
   inboxId: string,
-  messageId: string,
+  messageIdHeader: string,
 ): Promise<{ id: string } | null> {
   const db = getDb(env);
   return db
-    .prepare(`SELECT id FROM messages WHERE inbox_id = ? AND message_id = ?`)
-    .bind(inboxId, messageId)
+    .prepare(
+      `SELECT id FROM messages WHERE inbox_id = ? AND message_id_header = ?`,
+    )
+    .bind(inboxId, messageIdHeader)
     .first<{ id: string }>();
 }
 
@@ -88,7 +90,7 @@ export async function insertMessage(env: Env, row: MessageRow): Promise<void> {
   await db
     .prepare(
       `INSERT INTO messages
-        (id, inbox_id, message_id, from_addr, to_addr, subject, date,
+        (id, inbox_id, message_id_header, from_addr, to_addr, subject, date,
          text_body, html_body, otp_code, otp_kind, otp_source, size_bytes, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
@@ -126,7 +128,7 @@ export async function insertAttachmentMeta(env: Env, row: AttachmentMetaRow): Pr
       row.filename,
       row.content_type,
       row.size_bytes,
-      // legacy NOT NULL column from 0001 — placeholder unique key, not an object store path
+      // legacy NOT NULL unique column — not an object-store path
       `meta:${row.id}`,
       row.content_disposition,
       row.content_id,
@@ -154,14 +156,46 @@ export async function listAttachmentsForMessage(
 
 export async function findMessageById(env: Env, id: string): Promise<MessageRow | null> {
   const db = getDb(env);
-  return db
+  const row = await db
     .prepare(
-      `SELECT id, inbox_id, message_id, from_addr, to_addr, subject, date,
+      `SELECT id, inbox_id, message_id_header, from_addr, to_addr, subject, date,
               text_body, html_body, otp_code, otp_kind, otp_source, size_bytes, created_at
        FROM messages WHERE id = ?`,
     )
     .bind(id)
-    .first<MessageRow>();
+    .first<{
+      id: string;
+      inbox_id: string;
+      message_id_header: string | null;
+      from_addr: string | null;
+      to_addr: string | null;
+      subject: string | null;
+      date: string | null;
+      text_body: string | null;
+      html_body: string | null;
+      otp_code: string | null;
+      otp_kind: string | null;
+      otp_source: string | null;
+      size_bytes: number | null;
+      created_at: string;
+    }>();
+  if (!row) return null;
+  return {
+    id: row.id,
+    inbox_id: row.inbox_id,
+    message_id: row.message_id_header,
+    from_addr: row.from_addr,
+    to_addr: row.to_addr,
+    subject: row.subject,
+    date: row.date,
+    text_body: row.text_body,
+    html_body: row.html_body,
+    otp_code: row.otp_code,
+    otp_kind: row.otp_kind,
+    otp_source: row.otp_source,
+    size_bytes: row.size_bytes,
+    created_at: row.created_at,
+  };
 }
 
 export type MessagePageCursor = { created_at: string; id: string };
@@ -173,11 +207,28 @@ export async function listMessagesPage(
 ): Promise<{ rows: MessageRow[]; nextCursor: MessagePageCursor | null }> {
   const db = getDb(env);
   const limit = Math.min(Math.max(opts.limit, 1), 100);
+  type DbMsg = {
+    id: string;
+    inbox_id: string;
+    message_id_header: string | null;
+    from_addr: string | null;
+    to_addr: string | null;
+    subject: string | null;
+    date: string | null;
+    text_body: string | null;
+    html_body: string | null;
+    otp_code: string | null;
+    otp_kind: string | null;
+    otp_source: string | null;
+    size_bytes: number | null;
+    created_at: string;
+  };
+
   let result;
   if (opts.cursor) {
     result = await db
       .prepare(
-        `SELECT id, inbox_id, message_id, from_addr, to_addr, subject, date,
+        `SELECT id, inbox_id, message_id_header, from_addr, to_addr, subject, date,
                 text_body, html_body, otp_code, otp_kind, otp_source, size_bytes, created_at
          FROM messages
          WHERE inbox_id = ?
@@ -186,11 +237,11 @@ export async function listMessagesPage(
          LIMIT ?`,
       )
       .bind(inboxId, opts.cursor.created_at, opts.cursor.created_at, opts.cursor.id, limit + 1)
-      .all<MessageRow>();
+      .all<DbMsg>();
   } else {
     result = await db
       .prepare(
-        `SELECT id, inbox_id, message_id, from_addr, to_addr, subject, date,
+        `SELECT id, inbox_id, message_id_header, from_addr, to_addr, subject, date,
                 text_body, html_body, otp_code, otp_kind, otp_source, size_bytes, created_at
          FROM messages
          WHERE inbox_id = ?
@@ -198,14 +249,30 @@ export async function listMessagesPage(
          LIMIT ?`,
       )
       .bind(inboxId, limit + 1)
-      .all<MessageRow>();
+      .all<DbMsg>();
   }
-  const rows = result.results ?? [];
+  const raw = result.results ?? [];
   let nextCursor: MessagePageCursor | null = null;
-  if (rows.length > limit) {
-    const last = rows[limit - 1]!;
+  if (raw.length > limit) {
+    const last = raw[limit - 1]!;
     nextCursor = { created_at: last.created_at, id: last.id };
-    rows.length = limit;
+    raw.length = limit;
   }
+  const rows: MessageRow[] = raw.map((r) => ({
+    id: r.id,
+    inbox_id: r.inbox_id,
+    message_id: r.message_id_header,
+    from_addr: r.from_addr,
+    to_addr: r.to_addr,
+    subject: r.subject,
+    date: r.date,
+    text_body: r.text_body,
+    html_body: r.html_body,
+    otp_code: r.otp_code,
+    otp_kind: r.otp_kind,
+    otp_source: r.otp_source,
+    size_bytes: r.size_bytes,
+    created_at: r.created_at,
+  }));
   return { rows, nextCursor };
 }
