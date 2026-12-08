@@ -1,72 +1,50 @@
-# DATA-RETENTION.md — TempMail-CFW
+# Data retention and cleanup
 
-## Purpose
+## Principles
+Temporary inboxes should leave as little data behind as practical. Access revocation is immediate; physical deletion is bounded, retryable and idempotent.
 
-Temporary email is temporary.  
-Default behaviour prefers short retention, automatic deletion, and minimal leftover data.
+## Initial proposed defaults
+| Data | Proposed retention |
+|---|---|
+| Inbox | User-selected lifetime within admin limits; default 1 hour |
+| Messages | Until owning inbox expires or is deleted |
+| Pending attachment BLOB | Up to 24 hours |
+| Delivered attachment bytes | Deleted immediately after successful Telegram upload |
+| Telegram file_id | Until owning message/inbox is deleted |
+| Outbox | Keep only as long as needed for retry/diagnostics |
+| Processed update IDs | Short deduplication window tuned to Telegram retry behavior |
+| Interaction state | Short TTL, normally minutes |
+| Logs | Minimal metadata; no email bodies or secrets |
 
-## Default policy
+Values are proposals and must be validated before release.
 
-| Item | Default |
-|------|---------|
-| Inbox lifetime | 1 hour (configurable) |
-| Messages | Live only while inbox lives |
-| Attachments | Same lifetime as owning message/inbox |
-| Admin sessions | 12 hours (configurable) |
-| Login failure counters | Short window (minutes) |
-| Logs | No full bodies; operational metadata only |
+## Inbox lifecycle
+Active inbox is accessible only to its active owner. Expired inboxes are inaccessible immediately based on expires_at, even before cleanup. Disabled and deleting inboxes are inaccessible. Deleted inboxes have no remaining message or attachment data.
 
-Exact numbers remain configurable via environment / config, matching or improving on the current Worker defaults.
+## User lifecycle
+Disabling a user immediately prevents new inbox creation, inbox reads, message reads and notification delivery. Cleanup may be asynchronous, bounded and idempotent.
 
-## What is deleted on inbox expiry or explicit delete
+## Attachment lifecycle
+1. Parse within configured limits.
+2. Persist temporary BLOB with short expiry.
+3. Attempt Telegram upload.
+4. On success, persist telegram_file_id, mark sent and set BLOB to NULL.
+5. On transient failure, schedule bounded retry.
+6. On permanent failure, retry exhaustion or TTL expiry, remove raw bytes and retain only safe status/metadata if useful.
+7. Manual resend uses telegram_file_id when available.
 
-1. Inbox row (D1)
-2. All message rows for that inbox (D1)
-3. All attachment metadata rows (D1)
-4. All related R2 objects (attachments, optional raw bodies)
-5. Any derived temporary KV keys for that inbox
+Delivered raw bytes must not be retained indefinitely.
 
-## Cleanup implementation principles
+## Outbox lifecycle
+Statuses: pending, processing, sent, retry, failed. Claims use leases. Use bounded exponential backoff with jitter and respect Telegram retry_after. Never retry permanent errors indefinitely.
 
-- **Scheduled** via Cloudflare Cron Trigger (or equivalent scheduled Worker entry)
-- **Bounded** batches (no unbounded full-table scans in one invocation)
-- **Idempotent** — running twice must not error or leave inconsistent state
-- **Recoverable** — if R2 delete fails after D1 delete (or vice versa), a later run can finish the work (e.g. via tombstones, orphan sweep, or ordered delete with retries)
-- D1 and R2 are **not** one atomic transaction; design for partial failure
+## Cleanup requirements
+- Bounded batches; no unbounded scans.
+- Idempotent operations and safe partial-failure handling.
+- Indexes for expiry and retry selection.
+- Metrics for oldest pending job, retry count and cleanup lag.
+- Never delete another active user's data.
+- Tests for inboxes, messages, BLOBs, outbox and interaction state.
 
-## Recommended delete order (per inbox)
-
-1. List attachment R2 keys for the inbox
-2. Delete R2 objects
-3. Delete attachment metadata rows
-4. Delete message rows
-5. Delete inbox row
-
-Or the reverse with careful orphan handling — document the chosen order in code comments and tests.
-
-## Orphan handling
-
-- Periodic sweep for R2 keys without matching D1 metadata (optional but recommended)
-- Periodic sweep for D1 attachment rows whose R2 object is missing (mark or remove)
-
-## User / admin expectations
-
-- Creating an inbox shows `expires_at`
-- UI shows countdown
-- After expiry, API returns not-found; data is gone or being removed
-- Admin may trigger or inspect cleanup status (phase 6+)
-
-## Legal / privacy note
-
-This product is intended for disposable, non-sensitive communication.  
-Operators should set retention according to their own threat model and local requirements.  
-Do not use TempMail-CFW as long-term archival storage.
-
-## Configuration surface (target)
-
-- `INBOX_TTL_SECONDS`
-- `SESSION_TTL_SECONDS`
-- `CLEANUP_BATCH_SIZE`
-- Optional longer retention flags only if explicitly enabled by operator
-
-All defaults stay short unless the operator deliberately lengthens them.
+## Exactly-once limitation
+Telegram API calls and D1 writes cannot share an atomic transaction. A Worker can crash after Telegram accepts a message but before D1 records success. A retry may send a duplicate. The guarantee is at-least-once with deduplication where possible, not exactly-once.
