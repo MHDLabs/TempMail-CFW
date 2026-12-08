@@ -1,34 +1,11 @@
 import { getDb } from "../storage/d1";
-import type { Env } from "../types/env";
+import type { AttachmentRow, Env, MessageRow } from "../types/env";
 
-export type MessageRow = {
-  id: string;
-  inbox_id: string;
-  message_id: string | null; // RFC Message-ID header (maps to message_id_header column)
-  from_addr: string | null;
-  to_addr: string | null;
-  subject: string | null;
-  date: string | null;
-  text_body: string | null;
-  html_body: string | null;
-  otp_code: string | null;
-  otp_kind: string | null;
-  otp_source: string | null;
-  size_bytes: number | null;
-  created_at: string;
-};
+const MESSAGE_COLS =
+  "id, inbox_id, message_id_header, from_addr, to_addr, subject, date, text_body, html_body, otp_code, otp_kind, otp_source, size_bytes, created_at, dedup_hash, skipped_attachments";
 
-export type AttachmentMetaRow = {
-  id: string;
-  message_id: string;
-  filename: string;
-  content_type: string;
-  size_bytes: number;
-  content_disposition: string | null;
-  content_id: string | null;
-  is_inline: number;
-  created_at: string;
-};
+const ATTACHMENT_COLS =
+  "id, message_id, filename, content_type, size_bytes, content_disposition, content_id, is_inline, created_at, data, telegram_file_id, status, suspicious, warning, attempts, error";
 
 export async function findMessageByMessageId(
   env: Env,
@@ -37,17 +14,27 @@ export async function findMessageByMessageId(
 ): Promise<{ id: string } | null> {
   const db = getDb(env);
   return db
-    .prepare(
-      `SELECT id FROM messages WHERE inbox_id = ? AND message_id_header = ?`,
-    )
+    .prepare("SELECT id FROM messages WHERE inbox_id = ? AND message_id_header = ?")
     .bind(inboxId, messageIdHeader)
+    .first<{ id: string }>();
+}
+
+export async function findMessageByDedupHash(
+  env: Env,
+  inboxId: string,
+  dedupHash: string,
+): Promise<{ id: string } | null> {
+  const db = getDb(env);
+  return db
+    .prepare("SELECT id FROM messages WHERE inbox_id = ? AND dedup_hash = ?")
+    .bind(inboxId, dedupHash)
     .first<{ id: string }>();
 }
 
 export async function countMessages(env: Env, inboxId: string): Promise<number> {
   const db = getDb(env);
   const row = await db
-    .prepare(`SELECT COUNT(*) AS c FROM messages WHERE inbox_id = ?`)
+    .prepare("SELECT COUNT(*) AS c FROM messages WHERE inbox_id = ?")
     .bind(inboxId)
     .first<{ c: number }>();
   return row?.c ?? 0;
@@ -67,7 +54,7 @@ export async function tryReserveMessageSlot(
     .prepare(
       `UPDATE inboxes
        SET message_count = message_count + 1
-       WHERE id = ? AND message_count < ? AND expires_at > ?`,
+       WHERE id = ? AND message_count < ? AND expires_at > ? AND status = 'active'`,
     )
     .bind(inboxId, maxMessages, nowIso)
     .run();
@@ -79,7 +66,7 @@ export async function releaseMessageSlot(env: Env, inboxId: string): Promise<voi
   const db = getDb(env);
   await db
     .prepare(
-      `UPDATE inboxes SET message_count = CASE WHEN message_count > 0 THEN message_count - 1 ELSE 0 END WHERE id = ?`,
+      "UPDATE inboxes SET message_count = CASE WHEN message_count > 0 THEN message_count - 1 ELSE 0 END WHERE id = ?",
     )
     .bind(inboxId)
     .run();
@@ -91,13 +78,13 @@ export async function insertMessage(env: Env, row: MessageRow): Promise<void> {
     .prepare(
       `INSERT INTO messages
         (id, inbox_id, message_id_header, from_addr, to_addr, subject, date,
-         text_body, html_body, otp_code, otp_kind, otp_source, size_bytes, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         text_body, html_body, otp_code, otp_kind, otp_source, size_bytes, created_at, dedup_hash, skipped_attachments)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .bind(
       row.id,
       row.inbox_id,
-      row.message_id,
+      row.message_id_header,
       row.from_addr,
       row.to_addr,
       row.subject,
@@ -109,18 +96,31 @@ export async function insertMessage(env: Env, row: MessageRow): Promise<void> {
       row.otp_source,
       row.size_bytes,
       row.created_at,
+      row.dedup_hash,
+      row.skipped_attachments ?? 0,
     )
     .run();
 }
 
-export async function insertAttachmentMeta(env: Env, row: AttachmentMetaRow): Promise<void> {
+export type NewAttachment = Omit<
+  AttachmentRow,
+  "data" | "telegram_file_id" | "status" | "suspicious" | "warning" | "attempts" | "error"
+> & {
+  data: ArrayBuffer | null;
+  status: AttachmentRow["status"];
+  suspicious: number;
+  warning: string | null;
+};
+
+export async function insertAttachment(env: Env, row: NewAttachment): Promise<void> {
   const db = getDb(env);
   await db
     .prepare(
       `INSERT INTO attachments
         (id, message_id, filename, content_type, size_bytes, r2_key,
-         content_disposition, content_id, is_inline, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         content_disposition, content_id, is_inline, created_at,
+         data, telegram_file_id, status, suspicious, warning, attempts, error)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, 0, NULL)`,
     )
     .bind(
       row.id,
@@ -128,12 +128,16 @@ export async function insertAttachmentMeta(env: Env, row: AttachmentMetaRow): Pr
       row.filename,
       row.content_type,
       row.size_bytes,
-      // legacy NOT NULL unique column — not an object-store path
+      // Legacy NOT NULL UNIQUE column; not an object-store path.
       `meta:${row.id}`,
       row.content_disposition,
       row.content_id,
       row.is_inline,
       row.created_at,
+      row.data,
+      row.status,
+      row.suspicious,
+      row.warning,
     )
     .run();
 }
@@ -141,61 +145,92 @@ export async function insertAttachmentMeta(env: Env, row: AttachmentMetaRow): Pr
 export async function listAttachmentsForMessage(
   env: Env,
   messageId: string,
-): Promise<AttachmentMetaRow[]> {
+): Promise<AttachmentRow[]> {
   const db = getDb(env);
   const result = await db
     .prepare(
-      `SELECT id, message_id, filename, content_type, size_bytes,
-              content_disposition, content_id, is_inline, created_at
-       FROM attachments WHERE message_id = ? ORDER BY created_at ASC`,
+      `SELECT ${ATTACHMENT_COLS} FROM attachments WHERE message_id = ? ORDER BY created_at ASC, id ASC`,
     )
     .bind(messageId)
-    .all<AttachmentMetaRow>();
+    .all<AttachmentRow>();
   return result.results ?? [];
+}
+
+export async function findAttachmentById(env: Env, id: string): Promise<AttachmentRow | null> {
+  const db = getDb(env);
+  return (
+    (await db
+      .prepare(`SELECT ${ATTACHMENT_COLS} FROM attachments WHERE id = ?`)
+      .bind(id)
+      .first<AttachmentRow>()) ?? null
+  );
+}
+
+export async function markAttachmentDelivered(env: Env, id: string, fileId: string): Promise<void> {
+  const db = getDb(env);
+  await db
+    .prepare(
+      "UPDATE attachments SET telegram_file_id = ?, status = 'delivered', data = NULL, error = NULL WHERE id = ?",
+    )
+    .bind(fileId, id)
+    .run();
+}
+
+export async function markAttachmentFailed(
+  env: Env,
+  id: string,
+  error: string,
+  attempts: number,
+): Promise<void> {
+  const db = getDb(env);
+  await db
+    .prepare("UPDATE attachments SET status = 'failed', error = ?, attempts = ? WHERE id = ?")
+    .bind(error.slice(0, 500), attempts, id)
+    .run();
+}
+
+export async function resetAttachmentForRetry(env: Env, id: string): Promise<void> {
+  const db = getDb(env);
+  await db
+    .prepare("UPDATE attachments SET status = 'pending', error = NULL, attempts = 0 WHERE id = ?")
+    .bind(id)
+    .run();
 }
 
 export async function findMessageById(env: Env, id: string): Promise<MessageRow | null> {
   const db = getDb(env);
-  const row = await db
+  return (
+    (await db
+      .prepare(`SELECT ${MESSAGE_COLS} FROM messages WHERE id = ?`)
+      .bind(id)
+      .first<MessageRow>()) ?? null
+  );
+}
+
+/** Neighbors in newest-first order: `newer` is the previous list item. */
+export async function findNeighbors(
+  env: Env,
+  inboxId: string,
+  message: MessageRow,
+): Promise<{ newer: MessageRow | null; older: MessageRow | null }> {
+  const db = getDb(env);
+  const newer = await db
     .prepare(
-      `SELECT id, inbox_id, message_id_header, from_addr, to_addr, subject, date,
-              text_body, html_body, otp_code, otp_kind, otp_source, size_bytes, created_at
-       FROM messages WHERE id = ?`,
+      `SELECT ${MESSAGE_COLS} FROM messages WHERE inbox_id = ?
+       AND (created_at > ? OR (created_at = ? AND id > ?))
+       ORDER BY created_at ASC, id ASC LIMIT 1`,
     )
-    .bind(id)
-    .first<{
-      id: string;
-      inbox_id: string;
-      message_id_header: string | null;
-      from_addr: string | null;
-      to_addr: string | null;
-      subject: string | null;
-      date: string | null;
-      text_body: string | null;
-      html_body: string | null;
-      otp_code: string | null;
-      otp_kind: string | null;
-      otp_source: string | null;
-      size_bytes: number | null;
-      created_at: string;
-    }>();
-  if (!row) return null;
-  return {
-    id: row.id,
-    inbox_id: row.inbox_id,
-    message_id: row.message_id_header,
-    from_addr: row.from_addr,
-    to_addr: row.to_addr,
-    subject: row.subject,
-    date: row.date,
-    text_body: row.text_body,
-    html_body: row.html_body,
-    otp_code: row.otp_code,
-    otp_kind: row.otp_kind,
-    otp_source: row.otp_source,
-    size_bytes: row.size_bytes,
-    created_at: row.created_at,
-  };
+    .bind(inboxId, message.created_at, message.created_at, message.id)
+    .first<MessageRow>();
+  const older = await db
+    .prepare(
+      `SELECT ${MESSAGE_COLS} FROM messages WHERE inbox_id = ?
+       AND (created_at < ? OR (created_at = ? AND id < ?))
+       ORDER BY created_at DESC, id DESC LIMIT 1`,
+    )
+    .bind(inboxId, message.created_at, message.created_at, message.id)
+    .first<MessageRow>();
+  return { newer: newer ?? null, older: older ?? null };
 }
 
 export type MessagePageCursor = { created_at: string; id: string };
@@ -207,29 +242,11 @@ export async function listMessagesPage(
 ): Promise<{ rows: MessageRow[]; nextCursor: MessagePageCursor | null }> {
   const db = getDb(env);
   const limit = Math.min(Math.max(opts.limit, 1), 100);
-  type DbMsg = {
-    id: string;
-    inbox_id: string;
-    message_id_header: string | null;
-    from_addr: string | null;
-    to_addr: string | null;
-    subject: string | null;
-    date: string | null;
-    text_body: string | null;
-    html_body: string | null;
-    otp_code: string | null;
-    otp_kind: string | null;
-    otp_source: string | null;
-    size_bytes: number | null;
-    created_at: string;
-  };
-
   let result;
   if (opts.cursor) {
     result = await db
       .prepare(
-        `SELECT id, inbox_id, message_id_header, from_addr, to_addr, subject, date,
-                text_body, html_body, otp_code, otp_kind, otp_source, size_bytes, created_at
+        `SELECT ${MESSAGE_COLS}
          FROM messages
          WHERE inbox_id = ?
            AND (created_at < ? OR (created_at = ? AND id < ?))
@@ -237,19 +254,18 @@ export async function listMessagesPage(
          LIMIT ?`,
       )
       .bind(inboxId, opts.cursor.created_at, opts.cursor.created_at, opts.cursor.id, limit + 1)
-      .all<DbMsg>();
+      .all<MessageRow>();
   } else {
     result = await db
       .prepare(
-        `SELECT id, inbox_id, message_id_header, from_addr, to_addr, subject, date,
-                text_body, html_body, otp_code, otp_kind, otp_source, size_bytes, created_at
+        `SELECT ${MESSAGE_COLS}
          FROM messages
          WHERE inbox_id = ?
          ORDER BY created_at DESC, id DESC
          LIMIT ?`,
       )
       .bind(inboxId, limit + 1)
-      .all<DbMsg>();
+      .all<MessageRow>();
   }
   const raw = result.results ?? [];
   let nextCursor: MessagePageCursor | null = null;
@@ -258,21 +274,51 @@ export async function listMessagesPage(
     nextCursor = { created_at: last.created_at, id: last.id };
     raw.length = limit;
   }
-  const rows: MessageRow[] = raw.map((r) => ({
-    id: r.id,
-    inbox_id: r.inbox_id,
-    message_id: r.message_id_header,
-    from_addr: r.from_addr,
-    to_addr: r.to_addr,
-    subject: r.subject,
-    date: r.date,
-    text_body: r.text_body,
-    html_body: r.html_body,
-    otp_code: r.otp_code,
-    otp_kind: r.otp_kind,
-    otp_source: r.otp_source,
-    size_bytes: r.size_bytes,
-    created_at: r.created_at,
-  }));
-  return { rows, nextCursor };
+  return { rows: raw, nextCursor };
+}
+
+/** Simple predictable search across one user's inboxes, newest first. */
+export async function searchMessages(
+  env: Env,
+  inboxIds: string[],
+  likePattern: string,
+  limit: number,
+): Promise<MessageRow[]> {
+  if (inboxIds.length === 0) return [];
+  const db = getDb(env);
+  const placeholders = inboxIds.map(() => "?").join(",");
+  const result = await db
+    .prepare(
+      `SELECT ${MESSAGE_COLS} FROM messages
+       WHERE inbox_id IN (${placeholders})
+         AND (subject LIKE ? ESCAPE '\\' OR from_addr LIKE ? ESCAPE '\\' OR text_body LIKE ? ESCAPE '\\')
+       ORDER BY created_at DESC, id DESC LIMIT ?`,
+    )
+    .bind(...inboxIds, likePattern, likePattern, likePattern, limit)
+    .all<MessageRow>();
+  return result.results ?? [];
+}
+
+export async function countAllMessages(env: Env): Promise<number> {
+  const db = getDb(env);
+  const row = await db.prepare("SELECT COUNT(*) AS c FROM messages").first<{ c: number }>();
+  return row?.c ?? 0;
+}
+
+export async function sumPendingAttachmentBytes(env: Env): Promise<number> {
+  const db = getDb(env);
+  const row = await db
+    .prepare(
+      "SELECT COALESCE(SUM(size_bytes), 0) AS s FROM attachments WHERE status = 'pending' AND data IS NOT NULL",
+    )
+    .first<{ s: number }>();
+  return row?.s ?? 0;
+}
+
+export async function countPendingAttachments(env: Env): Promise<number> {
+  const db = getDb(env);
+  const row = await db
+    .prepare("SELECT COUNT(*) AS c FROM attachments WHERE status = 'pending'")
+    .first<{ c: number }>();
+  return row?.c ?? 0;
 }

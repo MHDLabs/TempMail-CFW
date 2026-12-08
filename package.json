@@ -1,31 +1,8 @@
 {
-  "name": "tempmail-cfw",
-  "version": "0.1.0",
-  "private": true,
-  "description": "Lightweight temporary email platform on Cloudflare Workers",
-  "type": "module",
-  "scripts": {
-    "dev": "wrangler dev",
-    "build": "wrangler deploy --dry-run --outdir=dist",
-    "deploy": "wrangler deploy",
-    "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "test:watch": "vitest",
-    "format": "prettier --write \"src/**/*.ts\" \"tests/**/*.ts\"",
-    "format:check": "prettier --check \"src/**/*.ts\" \"tests/**/*.ts\"",
-    "cf-typegen": "wrangler types",
-    "web:dev": "npm run dev --prefix web",
-    "web:build": "npm run build --prefix web",
-    "web:typecheck": "npm run typecheck --prefix web"
-  },
-  "license": "MIT",
-  "engines": {
-    "node": ">=20"
-  },
   "dependencies": {
-    "hono": "^4.6.0",
-    "postal-mime": "^2.4.0"
+    "postal-mime": "^4.2.1"
   },
+  "description": "Telegram-only temporary email service on Cloudflare Workers",
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20240925.0",
     "@types/node": "^22.0.0",
@@ -33,5 +10,25 @@
     "typescript": "^5.6.0",
     "vitest": "^2.1.0",
     "wrangler": "^3.78.0"
-  }
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT",
+  "name": "tempmail-cfw",
+  "private": true,
+  "scripts": {
+    "build": "wrangler deploy --dry-run --outdir=dist",
+    "cf-typegen": "wrangler types",
+    "check": "npm run format:check && npm run typecheck && npm test",
+    "deploy": "wrangler deploy",
+    "dev": "wrangler dev",
+    "format": "prettier --write \"src/**/*.ts\" \"tests/**/*.ts\"",
+    "format:check": "prettier --check \"src/**/*.ts\" \"tests/**/*.ts\"",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit"
+  },
+  "type": "module",
+  "version": "0.2.0"
 }

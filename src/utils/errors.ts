@@ -10,19 +10,25 @@ export type ErrorCode =
   | "PAYLOAD_TOO_LARGE"
   | "SERVICE_UNAVAILABLE"
   | "INTERNAL_ERROR"
-  | "CONFLICT";
+  | "CONFLICT"
+  | "LIMIT_REACHED"
+  | "USER_DISABLED"
+  | "USER_PENDING";
 
 export class AppError extends Error {
   readonly code: ErrorCode;
   readonly status: number;
   readonly expose: boolean;
+  /** Structured, non-sensitive detail for callers (e.g. name alternatives). */
+  readonly details?: unknown;
 
-  constructor(code: ErrorCode, message: string, status: number, expose = true) {
+  constructor(code: ErrorCode, message: string, status: number, expose = true, details?: unknown) {
     super(message);
     this.name = "AppError";
     this.code = code;
     this.status = status;
     this.expose = expose;
+    this.details = details;
   }
 }
 
@@ -44,4 +50,9 @@ export const Errors = {
     new AppError("SERVICE_UNAVAILABLE", msg, 503),
   internal: (msg = "Internal error") => new AppError("INTERNAL_ERROR", msg, 500, false),
   conflict: (msg = "Conflict") => new AppError("CONFLICT", msg, 409),
+  limitReached: (msg = "Limit reached") => new AppError("LIMIT_REACHED", msg, 409),
+  userDisabled: (msg = "User disabled") => new AppError("USER_DISABLED", msg, 403),
+  userPending: (msg = "User pending approval") => new AppError("USER_PENDING", msg, 403),
+  nameTakenWithAlternatives: (alternatives: string[]) =>
+    new AppError("NAME_TAKEN", "Name is already taken", 409, true, { alternatives }),
 };

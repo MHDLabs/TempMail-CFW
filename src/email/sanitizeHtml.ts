@@ -76,8 +76,14 @@ export function sanitizeHtml(input: string, maxChars = 200_000): string {
   let html = input.length > maxChars ? input.slice(0, maxChars) : input;
 
   // Neutralize script/style blocks early
-  html = html.replace(/<\s*(script|style|iframe|object|embed|link|meta|base|form|svg|math)[\s\S]*?>[\s\S]*?<\s*\/\s*\1\s*>/gi, "");
-  html = html.replace(/<\s*(script|style|iframe|object|embed|link|meta|base|form|svg|math)[^>]*\/?\s*>/gi, "");
+  html = html.replace(
+    /<\s*(script|style|iframe|object|embed|link|meta|base|form|svg|math)[\s\S]*?>[\s\S]*?<\s*\/\s*\1\s*>/gi,
+    "",
+  );
+  html = html.replace(
+    /<\s*(script|style|iframe|object|embed|link|meta|base|form|svg|math)[^>]*\/?\s*>/gi,
+    "",
+  );
 
   const out: string[] = [];
   const openStack: string[] = [];
@@ -133,4 +139,40 @@ export function sanitizeHtml(input: string, maxChars = 200_000): string {
   }
 
   return out.join("");
+}
+
+function decodeEntities(s: string): string {
+  return s
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&");
+}
+
+/**
+ * Convert already-sanitized HTML to plain text for Telegram display.
+ * Block boundaries become line breaks; everything else is stripped.
+ * Input must already be sanitized (or plain text): this function never
+ * trusts tags, it only renders structure as text.
+ */
+export function htmlToText(sanitizedHtml: string, maxChars = 4000): string {
+  let text = sanitizedHtml;
+  // Defense in depth: even if the input was not sanitized first, script and
+  // style bodies must never leak into the plain-text view.
+  text = text.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, "");
+  text = text.replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, "");
+  text = text.replace(/<\s*(br|hr)\s*\/?>/gi, "\n");
+  text = text.replace(/<\/(p|div|h[1-6]|li|tr|blockquote|pre|table)>/gi, "\n");
+  text = text.replace(/<li[^>]*>/gi, "• ");
+  text = text.replace(/<[^>]+>/g, "");
+  text = decodeEntities(text);
+  text = text
+    .split("\n")
+    .map((line) => line.replace(/[ \t]+/g, " ").trimEnd())
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  return text.length > maxChars ? text.slice(0, maxChars) : text;
 }

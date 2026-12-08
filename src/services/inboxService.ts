@@ -1,164 +1,259 @@
-import type { AppConfig, Env } from "../types/env";
-import type { CreateInboxResult, InboxPublic, LegacyMessage } from "../types/inbox";
+import { seedDomains } from "../config";
+import { findDomainByName } from "../repositories/domainsRepo";
+import { getUserLimitOverride } from "../repositories/usersRepo";
 import {
+  countActiveInboxes,
   ensureDomain,
-  findInboxByAddress,
   findInboxById,
   findInboxByLocalPart,
+  findOwnedInbox,
   insertInbox,
-  listMessagesForInbox,
+  purgeInbox,
+  setInboxStatus,
+  updateInboxExpiry,
 } from "../repositories/inboxRepo";
 import { generateRandomName } from "../security/tokens";
+import type { Env, InboxRow, Settings } from "../types/env";
 import { Errors } from "../utils/errors";
 import { isValidLocalPart } from "../utils/validation";
-import { purgeInbox } from "./cleanupService";
 
-function isExpired(expiresAtIso: string): boolean {
-  return Date.parse(expiresAtIso) <= Date.now();
+export function isExpired(expiresAtIso: string, nowMs = Date.now()): boolean {
+  return Date.parse(expiresAtIso) <= nowMs;
 }
 
-export async function checkNameAvailable(
+export interface EffectiveLimits {
+  maxActiveInboxes: number;
+  maxLifetimeSeconds: number;
+}
+
+export async function getEffectiveLimits(
   env: Env,
-  config: AppConfig,
-  name: string,
-  domainName?: string,
-): Promise<{ available: boolean; name: string; domain: string }> {
-  if (!isValidLocalPart(name, config.maxNameLength)) {
-    throw Errors.invalidName();
-  }
-  const domain = domainName?.toLowerCase() || config.defaultDomain;
-  if (!config.domains.includes(domain)) {
-    throw Errors.invalidRequest("Unknown domain");
-  }
-  const domainRow = await ensureDomain(env, domain);
-  const existing = await findInboxByLocalPart(env, domainRow.id, name.toLowerCase());
+  settings: Settings,
+  userId: number,
+): Promise<EffectiveLimits> {
+  const override = await getUserLimitOverride(env, userId);
   return {
-    available: !existing || isExpired(existing.expires_at),
-    name: name.toLowerCase(),
-    domain,
+    maxActiveInboxes: override.maxActiveInboxes ?? settings.maxActiveInboxesPerUser,
+    maxLifetimeSeconds: override.maxLifetimeSeconds ?? settings.maxLifetimeSeconds,
   };
 }
 
-export async function createInbox(
+/** Lifetime presets (seconds) filtered to the caller's allowed window. */
+export function lifetimeOptions(settings: Settings, maxLifetimeSeconds: number): number[] {
+  const presets = [3600, 6 * 3600, 24 * 3600, 72 * 3600, 168 * 3600];
+  const max = Math.min(maxLifetimeSeconds, settings.maxLifetimeSeconds);
+  const options = presets.filter((p) => p >= settings.minLifetimeSeconds && p <= max);
+  if (
+    !options.includes(settings.defaultLifetimeSeconds) &&
+    settings.defaultLifetimeSeconds <= max
+  ) {
+    options.push(settings.defaultLifetimeSeconds);
+  }
+  return [...new Set(options)].sort((a, b) => a - b);
+}
+
+export function isUniqueConstraintError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return /unique constraint|SQLITE_CONSTRAINT|constraint failed/i.test(msg);
+}
+
+async function suggestAlternatives(
   env: Env,
-  config: AppConfig,
-  opts: { name?: string; domain?: string } = {},
+  domainId: string,
+  base: string,
+  maxLength: number,
+): Promise<string[]> {
+  const out: string[] = [];
+  for (let i = 2; i <= 6 && out.length < 3; i += 1) {
+    const candidate = `${base}-${i}`;
+    if (candidate.length > maxLength) break;
+    const existing = await findInboxByLocalPart(env, domainId, candidate);
+    if (!existing || isExpired(existing.expires_at)) out.push(candidate);
+  }
+  while (out.length < 3) {
+    const candidate = `${base}-${generateRandomName(3)}`;
+    if (candidate.length > maxLength) break;
+    const existing = await findInboxByLocalPart(env, domainId, candidate);
+    if (!existing) out.push(candidate);
+  }
+  return out;
+}
+
+export interface CreateInboxInput {
+  localPart?: string;
+  domainName: string;
+  lifetimeSeconds: number;
+}
+
+export interface CreateInboxResult {
+  inbox: InboxRow;
+}
+
+export async function createInboxForUser(
+  env: Env,
+  settings: Settings,
+  userId: number,
+  input: CreateInboxInput,
 ): Promise<CreateInboxResult> {
-  const domainName = (opts.domain || config.defaultDomain).toLowerCase();
-  if (!config.domains.includes(domainName)) {
-    throw Errors.invalidRequest("Unknown domain");
+  const domainName = input.domainName.toLowerCase();
+  // Only configured domains may receive inboxes: a DB row, or an env-seed
+  // name materialized lazily on first use. Arbitrary names must never
+  // create phantom domains that Email Routing does not serve.
+  let domainRow = await findDomainByName(env, domainName);
+  if (!domainRow) {
+    if (!seedDomains(env).includes(domainName)) {
+      throw Errors.invalidRequest("Unknown domain");
+    }
+    domainRow = await ensureDomain(env, domainName);
   }
-  const domainRow = await ensureDomain(env, domainName);
-
-  let local = (opts.name || "").toLowerCase().trim();
-  if (local) {
-    if (!isValidLocalPart(local, config.maxNameLength)) throw Errors.invalidName();
-  } else {
-    local = generateRandomName();
+  if (domainRow.is_active !== 1) {
+    throw Errors.invalidRequest("Domain is disabled");
+  }
+  const limits = await getEffectiveLimits(env, settings, userId);
+  if (input.lifetimeSeconds < settings.minLifetimeSeconds) {
+    throw Errors.invalidRequest("Lifetime below minimum");
+  }
+  if (input.lifetimeSeconds > limits.maxLifetimeSeconds) {
+    throw Errors.invalidRequest("Lifetime above maximum");
+  }
+  const active = await countActiveInboxes(env, userId, new Date().toISOString());
+  if (active >= limits.maxActiveInboxes) {
+    throw Errors.limitReached("Active inbox limit reached");
   }
 
-  const existing = await findInboxByLocalPart(env, domainRow.id, local);
-  if (existing && !isExpired(existing.expires_at)) {
-    throw Errors.invalidRequest("Name already taken");
-  }
-  if (existing && isExpired(existing.expires_at)) {
-    await purgeInbox(env, existing.id);
-  }
-
-  const id = crypto.randomUUID();
-  const now = new Date();
-  const expires = new Date(now.getTime() + config.inboxTtlSeconds * 1000);
-  const address = `${local}@${domainName}`;
-
-  await insertInbox(env, {
-    id,
-    domain_id: domainRow.id,
-    local_part: local,
-    address,
-    token_hash: "none", // token system removed; column retained for schema compat
-    created_at: now.toISOString(),
-    expires_at: expires.toISOString(),
-    message_count: 0,
-  });
-
-  return {
-    id,
-    email: address,
-    token: "", // removed
-    expires_at: expires.toISOString(),
-  };
-}
-
-export async function getInboxByName(
-  env: Env,
-  config: AppConfig,
-  localPart: string,
-  domainName?: string,
-): Promise<{ inbox: InboxPublic; messages: LegacyMessage[] }> {
-  if (!isValidLocalPart(localPart, config.maxNameLength)) {
+  const requested = (input.localPart ?? "").toLowerCase().trim();
+  if (requested && !isValidLocalPart(requested, settings.maxNameLength)) {
     throw Errors.invalidName();
   }
-  const domain = (domainName || config.defaultDomain).toLowerCase();
-  const domainRow = await ensureDomain(env, domain);
-  const row = await findInboxByLocalPart(env, domainRow.id, localPart.toLowerCase());
-  if (!row || isExpired(row.expires_at)) throw Errors.inboxNotFound();
 
-  const rows = await listMessagesForInbox(env, row.id);
-  const messages: LegacyMessage[] = rows.map((m) => ({
-    id: m.id,
-    from: m.from_addr ?? "",
-    to: m.to_addr ?? row.address,
-    subject: m.subject ?? "",
-    date: m.date ?? m.created_at,
-    text: m.text_body ?? "",
-    html: m.html_body ?? "",
-    otp: m.otp_code
-      ? { code: m.otp_code, kind: m.otp_kind ?? "otp", source: m.otp_source ?? "text" }
-      : null,
-  }));
+  const now = new Date();
+  const expires = new Date(now.getTime() + input.lifetimeSeconds * 1000);
 
-  return {
-    inbox: {
-      id: row.id,
-      email: row.address,
-      expires_at: row.expires_at,
-      created_at: row.created_at,
-      message_count: row.message_count,
-    },
-    messages,
-  };
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    const local = requested || generateRandomName(8);
+    const existing = await findInboxByLocalPart(env, domainRow.id, local);
+    if (existing && !isExpired(existing.expires_at)) {
+      if (requested) {
+        const alternatives = await suggestAlternatives(
+          env,
+          domainRow.id,
+          requested,
+          settings.maxNameLength,
+        );
+        throw Errors.nameTakenWithAlternatives(alternatives);
+      }
+      continue; // random collision: try another name
+    }
+    if (existing && isExpired(existing.expires_at)) {
+      await purgeInbox(env, existing.id);
+    }
+    const row: InboxRow = {
+      id: crypto.randomUUID(),
+      domain_id: domainRow.id,
+      local_part: local,
+      address: `${local}@${domainName}`,
+      token_hash: "none",
+      created_at: now.toISOString(),
+      expires_at: expires.toISOString(),
+      message_count: 0,
+      user_id: userId,
+      status: "active",
+    };
+    try {
+      await insertInbox(env, row);
+      return { inbox: row };
+    } catch (err) {
+      if (!isUniqueConstraintError(err)) throw err;
+      if (requested) {
+        const alternatives = await suggestAlternatives(
+          env,
+          domainRow.id,
+          requested,
+          settings.maxNameLength,
+        );
+        throw Errors.nameTakenWithAlternatives(alternatives);
+      }
+      // Lost a race on a random name: retry with a fresh name.
+    }
+  }
+  throw Errors.serviceUnavailable("Could not allocate a unique address");
 }
 
-export async function getInboxById(
+/** Ownership + expiry + status enforced read. Throws when inaccessible. */
+export async function getOwnedInboxOrThrow(
   env: Env,
-  id: string,
-): Promise<InboxPublic> {
-  const row = await findInboxById(env, id);
-  if (!row || isExpired(row.expires_at)) throw Errors.inboxNotFound();
-  return {
-    id: row.id,
-    email: row.address,
-    expires_at: row.expires_at,
-    created_at: row.created_at,
-    message_count: row.message_count,
-  };
+  userId: number,
+  inboxId: string,
+): Promise<InboxRow> {
+  const row = await findOwnedInbox(env, userId, inboxId);
+  if (!row) throw Errors.inboxNotFound();
+  if (row.status !== "active" && row.status !== "disabled") throw Errors.inboxNotFound();
+  if (isExpired(row.expires_at)) throw Errors.inboxNotFound();
+  return row;
 }
 
-export async function deleteInboxByName(
+export async function extendInbox(
   env: Env,
-  config: AppConfig,
-  localPart: string,
-  domainName?: string,
-): Promise<void> {
-  const domain = (domainName || config.defaultDomain).toLowerCase();
-  const domainRow = await ensureDomain(env, domain);
-  const row = await findInboxByLocalPart(env, domainRow.id, localPart.toLowerCase());
-  if (!row) throw Errors.inboxNotFound();
-  await purgeInbox(env, row.id);
+  settings: Settings,
+  userId: number,
+  inboxId: string,
+  extraSeconds: number,
+): Promise<InboxRow> {
+  const inbox = await getOwnedInboxOrThrow(env, userId, inboxId);
+  const limits = await getEffectiveLimits(env, settings, userId);
+  const now = Date.now();
+  const newExpiresMs = Date.parse(inbox.expires_at) + extraSeconds * 1000;
+  const maxExpiresMs = now + limits.maxLifetimeSeconds * 1000;
+  if (newExpiresMs > maxExpiresMs) {
+    throw Errors.invalidRequest("Extension exceeds the maximum lifetime");
+  }
+  if (
+    extraSeconds < settings.minLifetimeSeconds &&
+    newExpiresMs - now < settings.minLifetimeSeconds
+  ) {
+    throw Errors.invalidRequest("Extension below minimum lifetime");
+  }
+  const expiresAt = new Date(newExpiresMs).toISOString();
+  await updateInboxExpiry(env, inbox.id, expiresAt);
+  return { ...inbox, expires_at: expiresAt };
 }
 
-export async function deleteInboxByIdService(env: Env, id: string): Promise<void> {
-  const row = await findInboxById(env, id);
+/** Set a new absolute expiry (used by the lifetime-change flow). */
+export async function setInboxExpiry(
+  env: Env,
+  settings: Settings,
+  userId: number,
+  inboxId: string,
+  lifetimeSeconds: number,
+): Promise<InboxRow> {
+  const inbox = await getOwnedInboxOrThrow(env, userId, inboxId);
+  const limits = await getEffectiveLimits(env, settings, userId);
+  if (lifetimeSeconds < settings.minLifetimeSeconds)
+    throw Errors.invalidRequest("Lifetime below minimum");
+  if (lifetimeSeconds > limits.maxLifetimeSeconds)
+    throw Errors.invalidRequest("Lifetime above maximum");
+  const expiresAt = new Date(Date.now() + lifetimeSeconds * 1000).toISOString();
+  await updateInboxExpiry(env, inbox.id, expiresAt);
+  return { ...inbox, expires_at: expiresAt };
+}
+
+export async function deleteOwnedInbox(env: Env, userId: number, inboxId: string): Promise<void> {
+  const row = await findOwnedInbox(env, userId, inboxId);
   if (!row) throw Errors.inboxNotFound();
-  await purgeInbox(env, id);
+  await purgeInbox(env, inboxId);
+}
+
+export async function setOwnedInboxEnabled(
+  env: Env,
+  userId: number,
+  inboxId: string,
+  enabled: boolean,
+): Promise<InboxRow> {
+  const row = await getOwnedInboxOrThrow(env, userId, inboxId);
+  await setInboxStatus(env, inboxId, enabled ? "active" : "disabled");
+  return { ...row, status: enabled ? "active" : "disabled" };
+}
+
+export async function findInboxByIdOwned(env: Env, inboxId: string): Promise<InboxRow | null> {
+  return findInboxById(env, inboxId);
 }

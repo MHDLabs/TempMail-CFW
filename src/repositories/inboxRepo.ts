@@ -1,11 +1,13 @@
-import type { Env } from "../types/env";
-import type { DomainRow, InboxRow } from "../types/inbox";
 import { getDb } from "../storage/d1";
+import type { DomainRow, Env, InboxRow } from "../types/env";
+
+const INBOX_COLS =
+  "id, domain_id, local_part, address, token_hash, created_at, expires_at, message_count, user_id, status";
 
 export async function ensureDomain(env: Env, domainName: string): Promise<DomainRow> {
   const db = getDb(env);
   const existing = await db
-    .prepare("SELECT id, name, created_at FROM domains WHERE name = ?")
+    .prepare("SELECT id, name, created_at, is_active, updated_at FROM domains WHERE name = ?")
     .bind(domainName)
     .first<DomainRow>();
   if (existing) return existing;
@@ -14,19 +16,19 @@ export async function ensureDomain(env: Env, domainName: string): Promise<Domain
   const created_at = new Date().toISOString();
   try {
     await db
-      .prepare("INSERT INTO domains (id, name, created_at) VALUES (?, ?, ?)")
+      .prepare("INSERT INTO domains (id, name, created_at, is_active) VALUES (?, ?, ?, 1)")
       .bind(id, domainName, created_at)
       .run();
   } catch {
-    // Race: another request inserted the same domain
+    // Race: another request inserted the same domain.
     const again = await db
-      .prepare("SELECT id, name, created_at FROM domains WHERE name = ?")
+      .prepare("SELECT id, name, created_at, is_active, updated_at FROM domains WHERE name = ?")
       .bind(domainName)
       .first<DomainRow>();
     if (again) return again;
     throw new Error("Failed to ensure domain");
   }
-  return { id, name: domainName, created_at };
+  return { id, name: domainName, created_at, is_active: 1, updated_at: null };
 }
 
 export async function findInboxByLocalPart(
@@ -37,10 +39,7 @@ export async function findInboxByLocalPart(
   const db = getDb(env);
   return (
     (await db
-      .prepare(
-        `SELECT id, domain_id, local_part, address, token_hash, created_at, expires_at, message_count
-         FROM inboxes WHERE domain_id = ? AND local_part = ?`,
-      )
+      .prepare(`SELECT ${INBOX_COLS} FROM inboxes WHERE domain_id = ? AND local_part = ?`)
       .bind(domainId, localPart)
       .first<InboxRow>()) ?? null
   );
@@ -50,10 +49,7 @@ export async function findInboxByAddress(env: Env, address: string): Promise<Inb
   const db = getDb(env);
   return (
     (await db
-      .prepare(
-        `SELECT id, domain_id, local_part, address, token_hash, created_at, expires_at, message_count
-         FROM inboxes WHERE address = ?`,
-      )
+      .prepare(`SELECT ${INBOX_COLS} FROM inboxes WHERE address = ?`)
       .bind(address)
       .first<InboxRow>()) ?? null
   );
@@ -63,25 +59,30 @@ export async function findInboxById(env: Env, id: string): Promise<InboxRow | nu
   const db = getDb(env);
   return (
     (await db
-      .prepare(
-        `SELECT id, domain_id, local_part, address, token_hash, created_at, expires_at, message_count
-         FROM inboxes WHERE id = ?`,
-      )
+      .prepare(`SELECT ${INBOX_COLS} FROM inboxes WHERE id = ?`)
       .bind(id)
       .first<InboxRow>()) ?? null
   );
 }
 
-export async function insertInbox(
+/** Ownership-checked read: returns null unless the inbox belongs to the user. */
+export async function findOwnedInbox(
   env: Env,
-  row: Omit<InboxRow, "message_count"> & { message_count?: number },
-): Promise<void> {
+  userId: number,
+  inboxId: string,
+): Promise<InboxRow | null> {
+  const row = await findInboxById(env, inboxId);
+  if (!row || row.user_id !== userId) return null;
+  return row;
+}
+
+export async function insertInbox(env: Env, row: InboxRow): Promise<void> {
   const db = getDb(env);
   await db
     .prepare(
       `INSERT INTO inboxes
-        (id, domain_id, local_part, address, token_hash, created_at, expires_at, message_count)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        (id, domain_id, local_part, address, token_hash, created_at, expires_at, message_count, user_id, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .bind(
       row.id,
@@ -91,55 +92,110 @@ export async function insertInbox(
       row.token_hash,
       row.created_at,
       row.expires_at,
-      row.message_count ?? 0,
+      row.message_count,
+      row.user_id,
+      row.status,
     )
     .run();
 }
 
-export async function deleteInboxById(env: Env, id: string): Promise<void> {
+export async function countActiveInboxes(
+  env: Env,
+  userId: number,
+  nowIso: string,
+): Promise<number> {
   const db = getDb(env);
-  // messages/attachments cascade via FK when supported; also explicit for safety
-  await db.prepare("DELETE FROM messages WHERE inbox_id = ?").bind(id).run();
-  await db.prepare("DELETE FROM inboxes WHERE id = ?").bind(id).run();
+  const row = await db
+    .prepare(
+      "SELECT COUNT(*) AS c FROM inboxes WHERE user_id = ? AND status = 'active' AND expires_at > ?",
+    )
+    .bind(userId, nowIso)
+    .first<{ c: number }>();
+  return row?.c ?? 0;
 }
 
-export async function listMessagesForInbox(
+export async function listOwnedInboxes(
+  env: Env,
+  userId: number,
+  opts: { limit: number; offset: number },
+): Promise<InboxRow[]> {
+  const db = getDb(env);
+  const res = await db
+    .prepare(
+      `SELECT ${INBOX_COLS} FROM inboxes WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`,
+    )
+    .bind(userId, opts.limit, opts.offset)
+    .all<InboxRow>();
+  return res.results ?? [];
+}
+
+export async function updateInboxExpiry(
   env: Env,
   inboxId: string,
-): Promise<
-  Array<{
-    id: string;
-    from_addr: string | null;
-    to_addr: string | null;
-    subject: string | null;
-    date: string | null;
-    text_body: string | null;
-    html_body: string | null;
-    otp_code: string | null;
-    otp_kind: string | null;
-    otp_source: string | null;
-    created_at: string;
-  }>
-> {
+  expiresAt: string,
+): Promise<void> {
   const db = getDb(env);
-  const result = await db
+  await db.prepare("UPDATE inboxes SET expires_at = ? WHERE id = ?").bind(expiresAt, inboxId).run();
+}
+
+export async function setInboxStatus(
+  env: Env,
+  inboxId: string,
+  status: "active" | "disabled",
+): Promise<void> {
+  const db = getDb(env);
+  await db.prepare("UPDATE inboxes SET status = ? WHERE id = ?").bind(status, inboxId).run();
+}
+
+/** Delete an inbox and everything attached to it (messages, attachments, outbox rows). Idempotent. */
+export async function purgeInbox(env: Env, inboxId: string): Promise<void> {
+  const db = getDb(env);
+  await db.prepare("DELETE FROM notification_outbox WHERE inbox_id = ?").bind(inboxId).run();
+  await db
     .prepare(
-      `SELECT id, from_addr, to_addr, subject, date, text_body, html_body, otp_code, otp_kind, otp_source, created_at
-       FROM messages WHERE inbox_id = ? ORDER BY created_at DESC LIMIT 100`,
+      "DELETE FROM attachments WHERE message_id IN (SELECT id FROM messages WHERE inbox_id = ?)",
     )
     .bind(inboxId)
-    .all<{
-      id: string;
-      from_addr: string | null;
-      to_addr: string | null;
-      subject: string | null;
-      date: string | null;
-      text_body: string | null;
-      html_body: string | null;
-      otp_code: string | null;
-      otp_kind: string | null;
-      otp_source: string | null;
-      created_at: string;
-    }>();
-  return result.results ?? [];
+    .run();
+  await db.prepare("DELETE FROM messages WHERE inbox_id = ?").bind(inboxId).run();
+  await db.prepare("DELETE FROM inboxes WHERE id = ?").bind(inboxId).run();
+}
+
+export async function listExpiredInboxIds(
+  env: Env,
+  nowIso: string,
+  limit: number,
+): Promise<string[]> {
+  const db = getDb(env);
+  const res = await db
+    .prepare("SELECT id FROM inboxes WHERE expires_at <= ? ORDER BY expires_at ASC LIMIT ?")
+    .bind(nowIso, limit)
+    .all<{ id: string }>();
+  return (res.results ?? []).map((r) => r.id);
+}
+
+export async function listInboxIdsForDisabledUsers(env: Env, limit: number): Promise<string[]> {
+  const db = getDb(env);
+  const res = await db
+    .prepare(
+      `SELECT i.id AS id FROM inboxes i
+       JOIN users u ON u.telegram_id = i.user_id
+       WHERE u.status = 'disabled' LIMIT ?`,
+    )
+    .bind(limit)
+    .all<{ id: string }>();
+  return (res.results ?? []).map((r) => r.id);
+}
+
+export async function countInboxes(
+  env: Env,
+  nowIso: string,
+): Promise<{ active: number; total: number }> {
+  const db = getDb(env);
+  const active = await db
+    .prepare("SELECT COUNT(*) AS c FROM inboxes WHERE status = 'active' AND expires_at > ?")
+    .bind(nowIso)
+    .first<{ c: number }>();
+  const total = await db.prepare("SELECT COUNT(*) AS c FROM inboxes").first<{ c: number }>();
+  return { active: active?.c ?? 0, total: total?.c ?? 0 };
 }

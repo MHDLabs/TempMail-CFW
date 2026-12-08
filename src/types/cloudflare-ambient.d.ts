@@ -21,41 +21,6 @@ interface D1ExecResult {
   count: number;
   duration: number;
 }
-interface R2Bucket {
-  get(key: string): Promise<R2ObjectBody | null>;
-  put(key: string, value: ReadableStream | ArrayBuffer | string | Blob, options?: R2PutOptions): Promise<R2Object>;
-  delete(keys: string | string[]): Promise<void>;
-  list(options?: R2ListOptions): Promise<R2Objects>;
-}
-interface R2Object {
-  key: string;
-  size: number;
-  etag: string;
-}
-interface R2ObjectBody extends R2Object {
-  body: ReadableStream;
-  arrayBuffer(): Promise<ArrayBuffer>;
-  text(): Promise<string>;
-}
-interface R2PutOptions {
-  httpMetadata?: Record<string, string>;
-  customMetadata?: Record<string, string>;
-}
-interface R2ListOptions {
-  prefix?: string;
-  cursor?: string;
-  limit?: number;
-}
-interface R2Objects {
-  objects: R2Object[];
-  truncated: boolean;
-  cursor?: string;
-}
-interface KVNamespace {
-  get(key: string, options?: { type?: string }): Promise<string | null>;
-  put(key: string, value: string, options?: { expirationTtl?: number; expiration?: number }): Promise<void>;
-  delete(key: string): Promise<void>;
-}
 interface ExecutionContext {
   waitUntil(promise: Promise<unknown>): void;
   passThroughOnException(): void;
@@ -74,8 +39,4 @@ interface ScheduledController {
   readonly scheduledTime: number;
   readonly cron: string;
   noRetry(): void;
-}
-
-interface Ai {
-  run(model: string, inputs: Record<string, unknown>): Promise<unknown>;
 }

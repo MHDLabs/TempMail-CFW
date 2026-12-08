@@ -16,6 +16,8 @@ export interface ParsedEmail {
   text: string;
   html: string;
   attachments: ParsedAttachment[];
+  /** Attachments dropped by the parser's size/count bounds (names unknown). */
+  skippedAttachmentCount: number;
   sizeBytes: number;
 }
 
@@ -61,9 +63,7 @@ export async function readStreamBounded(
 
 function formatAddress(
   addr:
-    | { name?: string; address?: string }
-    | Array<{ name?: string; address?: string }>
-    | undefined,
+    { name?: string; address?: string } | Array<{ name?: string; address?: string }> | undefined,
 ): string {
   if (!addr) return "";
   const list = Array.isArray(addr) ? addr : [addr];
@@ -86,14 +86,17 @@ export async function parseMime(
     maxAttachments?: number;
   },
 ): Promise<ParsedEmail> {
-  const parser = new PostalMime();
-  const email = await parser.parse(raw);
+  const email = await PostalMime.parse(raw);
 
   const maxAtt = options.maxAttachments ?? DEFAULT_MAX_ATTACHMENTS;
   const attachments: ParsedAttachment[] = [];
+  let skippedAttachmentCount = 0;
 
   for (const att of email.attachments ?? []) {
-    if (attachments.length >= maxAtt) break;
+    if (attachments.length >= maxAtt) {
+      skippedAttachmentCount += 1;
+      continue;
+    }
     const content = att.content;
     let buf: ArrayBuffer;
     if (content instanceof ArrayBuffer) {
@@ -106,9 +109,11 @@ export async function parseMime(
     } else if (typeof content === "string") {
       buf = new TextEncoder().encode(content).buffer as ArrayBuffer;
     } else {
+      skippedAttachmentCount += 1;
       continue;
     }
     if (buf.byteLength > options.maxAttachmentSizeBytes) {
+      skippedAttachmentCount += 1;
       continue; // skip oversized attachment rather than fail whole message
     }
     attachments.push({
@@ -136,6 +141,7 @@ export async function parseMime(
     text: email.text ?? "",
     html: email.html ?? "",
     attachments,
+    skippedAttachmentCount,
     sizeBytes: raw.byteLength,
   };
 }
