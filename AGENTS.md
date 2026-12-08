@@ -1,94 +1,67 @@
 # AGENTS.md — TempMail-CFW
 
-This file is the permanent operating contract for any coding agent working on this repository.
+Permanent operating contract for every coding agent, including Muse.
 
-## Primary philosophy: Ponytail
+## Source of truth
+Read README.md, PRODUCT.md, docs/DECISIONS.md, docs/ARCHITECTURE.md, docs/TELEGRAM-BOT.md, docs/D1-SCHEMA.md, docs/SECURITY.md, docs/ROADMAP.md, docs/DEVELOPMENT.md and docs/DEPLOYMENT.md before implementation.
 
-Reference: https://github.com/DietrichGebert/ponytail
+The Telegram-first documents define the target. Existing REST routes, React UI and historical migrations describe the current implementation only.
 
-You are a lazy senior developer. The best code is the code never written. Solve the whole problem with the least new code.
+## Engineering style
+- Ponytail: smallest complete change; reuse platform APIs and installed dependencies.
+- Inspect callers, tests, fixtures, configuration and exports before shared changes.
+- Avoid speculative abstractions, unnecessary dependencies, fake data and dead controls.
+- Preserve validation, data integrity, security and meaningful tests.
+- Never claim checks passed unless actually executed.
 
-### Before you write
+## Product invariants
+- Telegram is the only user-facing interface; no standalone web panel or Mini App.
+- User and administrator dashboards are separate menu trees in the same bot.
+- Exactly one administrator, configured by TELEGRAM_ADMIN_ID.
+- Only approved users; no public registration.
+- Telegram user ID is the canonical user identity and inbox ownership boundary.
+- Email Routing is inbound-only; never add outbound SMTP or open-relay behavior.
+- D1 is the only application database and temporary attachment-byte store.
+- Do not introduce R2, KV, Durable Objects, Queues or external databases without explicit owner approval.
+- Keep email-domain logic independent from Telegram update handlers.
+- Callback data is untrusted. Verify actor, ownership, status and expiry on every operation.
+- Expired/disabled users and inboxes lose access immediately, before Cron cleanup.
+- Never rewrite a migration that may have reached a real database.
 
-1. Read the task and every piece of code it touches.
-2. List callers, tests, fixtures, config, exports that must stay consistent.
-3. Identify what the change could break for users (data loss, auth bypass, API contract).
+## Telegram rules
+- Read current official Bot API docs before implementing request/response payloads.
+- Use Rich Messages for structured dashboards where supported; set RTL for Persian.
+- Keep sendMessage + Inline Keyboard fallback.
+- Prefer editing the current dashboard message to avoid chat flooding.
+- Callback data: 1–64 bytes, short action + opaque ID only; no secrets or user content.
+- Acknowledge callback queries promptly.
+- Handle stale callbacks and edit failures safely.
+- Never log bot tokens, webhook secrets, complete email bodies or attachment bytes.
 
-### Smallest complete change ladder
+## Data and reliability
+- Parameterized D1 queries and database uniqueness constraints.
+- CSPRNG for generated addresses and opaque IDs.
+- Deduplicate Telegram update_id and email Message-ID (with fallback fingerprint).
+- D1 outbox with leases and bounded retries.
+- Cleanup must be bounded, idempotent and retryable.
+- Telegram delivery is at-least-once, not exactly-once; document the crash window.
+- Keep attachment BLOB only until successful Telegram upload; then store file_id and clear BLOB.
+- Enforce size limits before storage and forwarding.
 
-Take the first option that fully works:
-
-1. Does it need to exist? Skip features nobody asked for.
-2. Already in this codebase? Reuse it the way surrounding code does.
-3. Standard library or Cloudflare platform feature? Prefer it.
-4. An already-installed dependency? Use it. Never add a dependency for a few lines.
-5. Can it be one clear line? Prefer that.
-6. Otherwise write the minimum code that works.
-
-Never cut: validation at trust boundaries, error handling that prevents data loss, security, accessibility, or anything the product requirements explicitly demand.
-
-Every non-trivial parser, security-sensitive path, or branch must leave a meaningful test.
-
-End substantial replies with what you skipped or did not check, and any risk the human must know.
-
-## Karpathy-inspired rules
-
-1. Think before coding. State assumptions and alternatives.
-2. Simplicity first. Avoid over-engineering.
-3. Surgical changes. Do not touch unrelated code.
-4. Goal-driven. Define measurable acceptance criteria and verify them.
-
-## Frontend quality: Anti-Slop + Impeccable + Glasswork
-
-- No generic AI dashboards, fake metrics, decorative nonsense, or dead buttons.
-- Every visible control must be wired to real backend behaviour.
-- Prefer a coherent design system (CSS variables + selective Liquid Glass) over one-off styles.
-- Support system / light / dark themes correctly, including no theme flash.
-- Accessibility, contrast, keyboard navigation and reduced-motion are mandatory.
-
-## Project-specific hard rules
-
-1. Never break the legacy public API without an explicit, documented migration plan and approval.
-2. Never store inbox tokens or admin passwords in plaintext.
-3. Never make the R2 bucket public.
-4. Never log full email bodies or tokens.
-5. Never introduce outbound mail sending or open-relay behaviour.
-6. Never use unbounded memory when parsing email streams.
-7. Never claim tests passed unless they were actually executed.
-8. Never push to `main`. Work only on `feat/tempmail-cfw-rebuild` (or approved feature branches).
-9. Never deploy, run remote migrations, or merge without explicit human authorization.
-10. One phase → one report → one explicit approval. Do not start the next phase automatically.
+## Secrets and deployment
+- Never commit secrets, .dev.vars, bot tokens, Telegram IDs or Cloudflare credentials.
+- Runtime Telegram values come from GitHub Actions secrets and are synchronized to Worker secrets by deploy workflow.
+- One Cloudflare auth secret: CLOUDFLARE_API_TOKEN. Account ID remains in wrangler.toml.
+- Production Worker remains named email.
+- Work directly on main unless owner requests another branch.
+- Do not run wrangler deploy manually. Runtime changes pushed to main deploy through Actions after checks.
+- No live production tests, webhook changes or real-user messages without explicit owner approval.
+- D1 migrations are applied by Actions before deployment. Prefer additive/backward-compatible migrations. Destructive migrations need explicit approval and backup/rollback plan.
 
 ## Phase discipline
+Follow docs/ROADMAP.md in order. Before each phase, state scope, paths, assumptions and risks. Complete acceptance criteria and tests before reporting. Stop and ask if a decision could cause data loss. Keep docs, schema, tests and implementation synchronized.
 
-After every phase:
+## Verification and reporting
+Run relevant checks: npm run typecheck, npm test, npm run format:check, Worker dry-run/build, and legacy web checks only while web/ exists. Add focused tests for ownership, expiry, webhook auth, duplicate updates, ingestion, retry and cleanup.
 
-- Stop implementation.
-- Run the required checks.
-- Commit only verified work to the feature branch when appropriate.
-- Produce the mandatory Persian phase report.
-- Wait for the exact approval phrase (`تأیید مرحله N`).
-
-## Documentation honesty
-
-Documentation must describe what actually exists. Do not document fictional endpoints or future features as if they are already shipped.
-
-## License awareness
-
-When borrowing patterns or small fragments from reference projects, record origin in `docs/REFERENCE-MAP.md` and `docs/LICENSING.md`. Do not copy AGPL source into this MIT project.
-
-## Preferred stack (defaults, not automatic installs)
-
-| Area | Preference |
-|------|------------|
-| Runtime | Cloudflare Workers |
-| Language | TypeScript (strict) |
-| HTTP | Hono |
-| DB | Cloudflare D1 |
-| Objects | Cloudflare R2 |
-| Temporary / rate data | Cloudflare KV |
-| MIME | PostalMime (or equivalent maintained parser) |
-| Frontend | React + TypeScript + Vite + Tailwind |
-| Tests | Vitest + Workers test environment + Playwright where useful |
-
-Evaluate every dependency before adding it. Prefer zero new dependencies when the platform already solves the problem.
+Report in Persian: changes, files, checks and results, residual risks, and whether the push triggers production deployment. Never claim production behavior was verified without an authorized live test.
