@@ -56,6 +56,9 @@ jobs:
           npm ci --legacy-peer-deps
           npm run build
 
+      - name: Worker dry-run
+        run: npx wrangler deploy --dry-run
+
       - name: Validate required deployment secrets
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
