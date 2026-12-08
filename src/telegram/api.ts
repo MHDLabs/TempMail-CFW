@@ -55,7 +55,9 @@ export class TelegramApi {
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     let res: Response;
     try {
-      res = await this.fetchImpl(`${BASE}${this.token}/${method}`, {
+      // Native fetch in Cloudflare Workers requires the global execution context.
+      // Calling it as this.fetchImpl(...) binds this to TelegramApi and throws Illegal invocation.
+      res = await this.fetchImpl.call(globalThis, `${BASE}${this.token}/${method}`, {
         method: "POST",
         body: body instanceof FormData ? body : JSON.stringify(body),
         headers: body instanceof FormData ? undefined : { "Content-Type": "application/json" },
