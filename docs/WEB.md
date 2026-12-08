@@ -1,28 +1,13 @@
-# Web panel
+# Legacy web panel — retirement notice
 
-React + Vite + Tailwind administration UI for TempMail-CFW.
+## Status
+The React/Vite web panel is not part of the target product. The accepted design is a Telegram-only interface with separate user and administrator dashboards. There will be no standalone web panel or Telegram Mini App.
 
-## Develop
+## Current repository state
+The web/ directory and Worker static asset configuration still exist in the legacy implementation. Do not remove them blindly.
 
-```bash
-# terminal 1 — API worker
-npm run dev
+Phase 0 of ROADMAP.md must inventory route/asset dependencies, check external API consumers and deployed behavior, prepare a migration plan, then remove the SPA and asset binding only when replacement Telegram flows and operational checks are ready.
 
-# terminal 2 — UI (proxies /api, /auth, /email to :8787)
-cd web && npm install && npm run dev
-```
+Until removal is complete, the deployment workflow conditionally builds the legacy web workspace when it exists.
 
-## Build for production
-
-```bash
-cd web && npm install && npm run build
-```
-
-Then enable the `[assets]` block in `wrangler.toml` pointing at `./web/dist` and deploy.
-
-## Screens
-
-- Login (admin password)
-- Inbox list + create
-- Message list + text/HTML preview (sandboxed iframe)
-- Settings (theme, manual cleanup)
+This document is retained only to make the transition explicit.
