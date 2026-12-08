@@ -1,20 +1,39 @@
-# TempMail-CFW — راهنمای فارسی
+# TempMail-CFW | راهنمای فارسی
 
-ایمیل موقت روی Cloudflare Workers با ذخیرهٔ محتوای نرمال‌شده در **D1**.
+**سرویس ایمیل موقت تلگرام‌محور روی Cloudflare Workers**
 
-## قابلیت‌ها
-- ساخت اینباکس تصادفی/سفارشی
-- دریافت ایمیل از Email Routing
-- API قدیمی و `/api/v1`
-- فقط **فرادادهٔ پیوست** (دانلود فایل پشتیبانی نمی‌شود)
-- پنل ادمین
-- بدون R2 و بدون ارسال ایمیل خروجی
+هدف بازطراحی این است که کاربر تمام کارهایش را داخل ربات تلگرام انجام دهد. پنل وب مستقل در محصول نهایی وجود ندارد. پنل کاربر و پنل مدیریت دو داشبورد مجزا در همان ربات هستند.
 
-## راه‌اندازی
-1. D1 و KV بسازید و در `wrangler.toml` قرار دهید
-2. `EMAIL_DOMAINS` را تنظیم کنید
-3. `wrangler secret put PANEL_PASSWORD`
-4. `wrangler d1 migrations apply`
-5. Email Routing را به Worker وصل کنید
+> وضعیت فعلی: کد مخزن هنوز معماری قبلی را دارد. این اسناد معماری مقصد را تعریف می‌کنند؛ قابلیت‌های تلگرامی هنوز پیاده‌سازی نشده‌اند.
 
-جزئیات: `docs/ARCHITECTURE.md`
+## معماری مقصد
+- Cloudflare Workers برای اجرای برنامه
+- Cloudflare Email Routing برای دریافت ایمیل
+- Cloudflare D1 برای کاربران، اینباکس‌ها، پیام‌ها، تنظیمات و پیوست‌های موقت
+- Telegram Bot API و Rich Messages برای تمام تعاملات
+- GitHub Actions برای تست، اعمال Migration و دیپلوی Worker فعلی با نام email
+
+## امکانات
+ساخت آدرس تصادفی/سفارشی، انتخاب دامنه و اعتبار، مدیریت Inbox، اعلان فوری و Refresh، نمایش OTP، ارسال پیوست کوچک، داشبورد مدیریتی مستقل، زبان فارسی و انگلیسی.
+
+## محدودیت‌های قطعی
+بدون پنل وب یا Mini App، بدون API عمومی محصول، بدون ثبت‌نام عمومی، فقط یک مدیر ثابت، بدون R2 و SMTP خروجی، فقط D1 برای داده‌های برنامه.
+
+## GitHub Actions Secrets
+در GitHub → Settings → Secrets and variables → Actions این موارد را ثبت کنید:
+- CLOUDFLARE_API_TOKEN
+- TELEGRAM_BOT_TOKEN
+- TELEGRAM_ADMIN_ID
+- TELEGRAM_WEBHOOK_SECRET
+
+Account ID از قبل در wrangler.toml قرار دارد و به Secret جداگانه نیاز نیست. هیچ مقدار محرمانه‌ای نباید در Git ذخیره شود.
+
+## شروع توسعه
+1. [نقشه‌راه](ROADMAP.md) را بخوانید.
+2. [قرارداد ایجنت](../AGENTS.md) و [تصمیم‌های قطعی](DECISIONS.md) را رعایت کنید.
+3. معماری و مدل داده را مطالعه کنید.
+4. مراحل را به‌ترتیب پیاده‌سازی و تست کنید.
+5. Push کد به main پس از موفقیت بررسی‌ها Worker موجود email را خودکار به‌روزرسانی می‌کند.
+
+## اسناد
+[محصول](../PRODUCT.md) · [معماری](ARCHITECTURE.md) · [ربات تلگرام](TELEGRAM-BOT.md) · [D1](D1-SCHEMA.md) · [امنیت](SECURITY.md) · [توسعه](DEVELOPMENT.md) · [دیپلوی](DEPLOYMENT.md) · [نقشه‌راه](ROADMAP.md)
