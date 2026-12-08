@@ -1,7 +1,7 @@
 # Roadmap — TempMail-CFW Telegram-first rebuild
 
 ## Status (2026-12-08)
-**Implemented in source (v0.2.0).** Phases 0–10 are complete with local evidence (148 tests, typecheck, format check, Wrangler dry-run). Phase 11 is partially complete: all local gates pass; CI status, remote migration application, production deployment, and live Telegram/Email Routing verification are **open** — they require a push to `main` and owner-approved live checks, and are not claimed here.
+**Implemented and deployed (v0.2.0).** Phases 0–10 are complete with local evidence (148 tests, typecheck, format check, Wrangler dry-run). Production deployment, D1 migration 0003, and Telegram webhook registration are verified by [Deploy run #22](https://github.com/MHDLabs/TempMail-CFW/actions/runs/48145936196); CI passed in [run #22](https://github.com/MHDLabs/TempMail-CFW/actions/runs/48145936276). Live `/start` response, inbound Email Routing delivery, unrestricted `npm audit`, and load testing remain open.
 
 ## Delivery rules
 - Work on main unless owner requests another branch.
@@ -29,7 +29,7 @@ Acceptance: met, except live-dashboard confirmation and the unrestricted `npm au
 - [x] Secure random addresses (CSPRNG), uniqueness, quotas, lifetime policy; configured-domain-only creation.
 - [x] Expiry and disabled state enforced in every read path.
 - [x] Unit and D1 integration tests (FakeDb + disposable-DB migration test).
-Acceptance: met locally. Remote migration application unverified (deploy workflow).
+Acceptance: met locally and on production D1 (0003 applied in Deploy run #22).
 
 ## Phase 2 — Telegram foundation and identity
 - [x] Typed API models from official Bot API 10.5 docs (verified 2026-12-08).
@@ -41,7 +41,7 @@ Acceptance: met locally. Remote migration application unverified (deploy workflo
 - [x] Callback acknowledgement/routing via D1 registry.
 - [x] Pending/approved/disabled users; one admin bootstrapped from `TELEGRAM_ADMIN_ID`.
 - [x] Webhook, duplicate-update and authorization tests.
-Acceptance: met locally. Live webhook registration unverified.
+Acceptance: implementation and webhook registration verified; live `/start` response remains untested.
 
 ## Phase 3 — Onboarding and user dashboard
 - [x] /start, language selection and access-pending states.
