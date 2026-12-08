@@ -20,7 +20,9 @@ Methods used: `setWebhook` (owner setup, outside the Worker), `sendRichMessage`,
 - `editMessageText` accepts `rich_message`; "message is not modified" is normalized to success. If an edit fails (deleted/too old), a replacement dashboard is sent and its reference stored in `ui_state`.
 
 ## Persistent dashboard
-- `ui_state` stores `chat_id`/`message_id`/`message_kind` per user; navigation prefers editing that message.
+- `ui_state` stores `chat_id`/`message_id`/`message_kind` per user; navigation and text-input flows edit that same dashboard message instead of sending a new prompt message.
+- Dashboard screens include a close action that deletes the dashboard message and clears its saved UI state.
+- Telegram does not support typing into an already-sent bot message; users send text as normal chat messages, and the bot updates the existing dashboard post with the result.
 - Acknowledge callback queries promptly; `answerCallbackQuery` failures never fail the update.
 - Handle stale callbacks (unknown/expired registry id) with an alert answer and no state change.
 - Private chats only. Webhook `allowed_updates` should be `["message", "callback_query"]`.
@@ -60,7 +62,7 @@ Bootstrap the administrator from the Worker secret, never from a user-facing pro
 | /start | Onboarding; admin dashboard for the administrator |
 | /menu | User dashboard |
 | /new | Create inbox (random/custom → domain → lifetime) |
-| /inbox | List own inboxes |
+| /inbox | List own inboxes; search by display name or address from the inbox list |
 | /refresh | Refresh + opportunistically deliver pending notifications |
 | /search | Search own messages |
 | /settings | User settings (language, limits view) |
@@ -70,7 +72,7 @@ Bootstrap the administrator from the Worker secret, never from a user-facing pro
 Commands are shortcuts; the dashboard exposes the same core capabilities.
 
 ## Inbox creation
-Choose random/custom local part, validate custom input, select an enabled domain, choose a permitted lifetime, check global uniqueness (D1 unique constraints are the authority; client state is not a reservation), suggest alternatives if occupied, confirm and persist. Inbox creation only succeeds for configured domains (D1 row or env-seed name).
+Choose random/custom local part, validate custom input, select an enabled domain and permitted lifetime, then optionally collect a separate display name. The display name is stored in `inboxes.display_name` and never changes the email address. Check global uniqueness (D1 unique constraints are the authority; client state is not a reservation), suggest alternatives if occupied, and persist. Inbox creation only succeeds for configured domains (D1 row or env-seed name).
 
 ## Message detail
 Show sender, recipient, subject, timestamp (Asia/Tehran), heuristic OTP, plain text, safe sanitized content, attachment state, previous/next, refresh and back actions. Newest messages first. Sender content must never inject trusted bot markup or controls.

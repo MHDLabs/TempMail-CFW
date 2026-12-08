@@ -209,35 +209,111 @@ describe("handleTelegramUpdate — callbacks", () => {
 });
 
 describe("handleTelegramUpdate — inbox creation flow via real buttons", () => {
-  it("creates a random inbox through home → new → domain → lifetime buttons", async () => {
+  it("creates a random inbox and can skip its optional display name in the same dashboard post", async () => {
     const e = env();
     const api = new FakeTelegramApi();
     await seedUser(e, 100, "approved");
     await update(e, api, messageUpdate(1, 100, "/start"));
+    const panelId = Number(api.last("sendRichMessage")!.params["messageId"]);
+
     const newData = richCallbackDataFor(api, "ایمیل جدید");
     expect(newData).not.toBeNull();
-    await update(e, api, callbackUpdate(2, 100, newData!));
-    // New-inbox screen offers random/custom; pick random via rich HTML.
+    await update(e, api, callbackUpdate(2, 100, newData!, panelId));
     const randomData = richCallbackDataFor(api, "تصادفی");
     expect(randomData).not.toBeNull();
-    await update(e, api, callbackUpdate(3, 100, randomData!));
+    await update(e, api, callbackUpdate(3, 100, randomData!, panelId));
     const domainData = richCallbackDataFor(api, "example.com");
     expect(domainData).not.toBeNull();
-    await update(e, api, callbackUpdate(4, 100, domainData!));
+    await update(e, api, callbackUpdate(4, 100, domainData!, panelId));
     const lifetimeData = richCallbackDataFor(api, "ساعت");
     expect(lifetimeData).not.toBeNull();
-    await update(e, api, callbackUpdate(5, 100, lifetimeData!));
+    await update(e, api, callbackUpdate(5, 100, lifetimeData!, panelId));
+    const skipName = richCallbackDataFor(api, "بدون نام");
+    expect(skipName).not.toBeNull();
+    await update(e, api, callbackUpdate(6, 100, skipName!, panelId));
+
     const inboxes = await getDb(e)
-      .prepare("SELECT address, user_id, status FROM inboxes WHERE user_id = ?")
+      .prepare("SELECT address, user_id, status, display_name FROM inboxes WHERE user_id = ?")
       .bind(100)
-      .all<{ address: string; user_id: number; status: string }>();
+      .all<{ address: string; user_id: number; status: string; display_name: string | null }>();
     expect(inboxes.results).toHaveLength(1);
     expect(inboxes.results![0]!.address).toMatch(/^[a-f0-9]{16}@example\.com$/);
     expect(inboxes.results![0]!.status).toBe("active");
+    expect(inboxes.results![0]!.display_name).toBeNull();
+    expect(api.count("sendRichMessage")).toBe(1);
     const lastHtml =
       (api.last("editMessageText")!.params["richMessage"] as { html: string } | undefined)?.html ??
       "";
     expect(lastHtml).toContain(inboxes.results![0]!.address);
+  });
+
+  it("saves a display name separately and edits the existing dashboard post after text input", async () => {
+    const e = env();
+    const api = new FakeTelegramApi();
+    await seedUser(e, 100, "approved");
+    await update(e, api, messageUpdate(1, 100, "/start"));
+    const panelId = Number(api.last("sendRichMessage")!.params["messageId"]);
+
+    const newData = richCallbackDataFor(api, "ایمیل جدید")!;
+    await update(e, api, callbackUpdate(2, 100, newData, panelId));
+    const randomData = richCallbackDataFor(api, "تصادفی")!;
+    await update(e, api, callbackUpdate(3, 100, randomData, panelId));
+    const domainData = richCallbackDataFor(api, "example.com")!;
+    await update(e, api, callbackUpdate(4, 100, domainData, panelId));
+    const lifetimeData = richCallbackDataFor(api, "ساعت")!;
+    await update(e, api, callbackUpdate(5, 100, lifetimeData, panelId));
+
+    expect(richCallbackDataFor(api, "بدون نام")).not.toBeNull();
+    await update(e, api, messageUpdate(6, 100, "پروژه شخصی"));
+
+    const saved = await getDb(e)
+      .prepare("SELECT address, display_name FROM inboxes WHERE user_id = ?")
+      .bind(100)
+      .first<{ address: string; display_name: string | null }>();
+    expect(saved?.display_name).toBe("پروژه شخصی");
+    expect(api.count("sendRichMessage")).toBe(1);
+    const lastHtml =
+      (api.last("editMessageText")!.params["richMessage"] as { html: string } | undefined)?.html ??
+      "";
+    expect(lastHtml).toContain("پروژه شخصی");
+    expect(lastHtml).toContain(saved!.address);
+  });
+
+  it("searches Inbox labels from the inbox-list post without sending another bot message", async () => {
+    const e = env();
+    const api = new FakeTelegramApi();
+    await seedUser(e, 100, "approved");
+    await seedInbox(e, 100, "project@example.com", { displayName: "Project Alpha" });
+    await update(e, api, messageUpdate(1, 100, "/start"));
+    const panelId = Number(api.last("sendRichMessage")!.params["messageId"]);
+    await update(e, api, messageUpdate(2, 100, "/inbox"));
+    const searchData = richCallbackDataFor(api, "اینباکس‌ها");
+    expect(searchData).not.toBeNull();
+    await update(e, api, callbackUpdate(3, 100, searchData!, panelId));
+    await update(e, api, messageUpdate(4, 100, "Project Alpha"));
+    const html = (api.last("editMessageText")!.params["richMessage"] as { html: string }).html;
+    expect(html).toContain("Project Alpha");
+    expect(html).toContain("project@example.com");
+    expect(api.count("sendRichMessage")).toBe(1);
+  });
+
+  it("closes and deletes the dashboard post and clears its saved UI state", async () => {
+    const e = env();
+    const api = new FakeTelegramApi();
+    await seedUser(e, 100, "approved");
+    await update(e, api, messageUpdate(1, 100, "/start"));
+    const panelId = Number(api.last("sendRichMessage")!.params["messageId"]);
+    const closeData = richCallbackDataFor(api, "بستن داشبورد");
+    expect(closeData).not.toBeNull();
+    await update(e, api, callbackUpdate(2, 100, closeData!, panelId));
+
+    const state = await getDb(e)
+      .prepare("SELECT telegram_id FROM ui_state WHERE telegram_id = ?")
+      .bind(100)
+      .first();
+    expect(state).toBeNull();
+    expect(api.last("deleteMessage")?.params["messageId"]).toBe(panelId);
+    expect(String(api.last("answerCallbackQuery")?.params["text"] ?? "")).toContain("بسته");
   });
 
   it("falls back to a standard message when Rich Messages fail permanently", async () => {

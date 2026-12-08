@@ -1,7 +1,7 @@
-# D1 schema — implemented model (migrations 0001–0003)
+# D1 schema — implemented model (migrations 0001–0004)
 
 ## Status
-Implemented by `migrations/0003_telegram.sql` (additive, backward-compatible; historical migration files remain unchanged). Verified by `tests/migration.test.ts` against a disposable in-memory database and applied to production D1 by GitHub Actions run [#22](https://github.com/MHDLabs/TempMail-CFW/actions/runs/48145936196). Production already contained every column introduced by 0002, although Wrangler's migration ledger did not record that migration; the workflow verified those columns and reconciled the ledger before applying 0003. The schema below is the production schema expected by the current Worker.
+Implemented by `migrations/0003_telegram.sql` and `migrations/0004_inbox_display_name.sql` (additive, backward-compatible; historical migration files remain unchanged). Verified by `tests/migration.test.ts` against a disposable in-memory database and applied to production D1 by GitHub Actions run [#22](https://github.com/MHDLabs/TempMail-CFW/actions/runs/48145936196). Production already contained every column introduced by 0002, although Wrangler's migration ledger did not record that migration; the workflow verified those columns and reconciled the ledger before applying 0003. The schema below is the production schema expected by the current Worker.
 
 Never edit a migration that may have been applied. Add new, forward-only migration files.
 
@@ -34,6 +34,7 @@ Never edit a migration that may have been applied. Add new, forward-only migrati
 - `address` TEXT NOT NULL UNIQUE, `token_hash` TEXT NOT NULL (legacy column; value `'none'` for Telegram inboxes — Telegram identity is the credential)
 - `created_at`, `expires_at` TEXT NOT NULL; `message_count` INTEGER NOT NULL DEFAULT 0
 - 0003: `user_id` INTEGER NULL (NULL = legacy row, never served to any Telegram user), `status` TEXT NOT NULL DEFAULT 'active' (`active` | `disabled`)
+- 0004: `display_name` TEXT NULL (user-defined label shown in Telegram; does not affect the email address)
 - UNIQUE (`domain_id`, `local_part`); indexes: `idx_inboxes_expires_at`, `idx_inboxes_user (user_id, expires_at)`, `idx_inboxes_user_status (user_id, status, expires_at)`
 
 ## messages (0001 + 0002 + 0003)
@@ -88,7 +89,7 @@ Never edit a migration that may have been applied. Add new, forward-only migrati
 
 ## Migration policy
 1. Inspect `PRAGMA table_info`, indexes, foreign keys and `wrangler d1 migrations list` before changing schema.
-2. Keep migration history immutable; never edit 0001/0002/0003.
+2. Keep migration history immutable; never edit 0001/0002/0003/0004.
 3. Prefer additive changes and retryable backfills.
 4. Test migrations on a disposable database first (`tests/migration.test.ts`).
 5. Production migrations run automatically in GitHub Actions before Worker deployment. For this existing database, the workflow first verifies the complete 0002 column set and records 0002 as satisfied only when every expected column is already present; it never edits or replays the historical migration.

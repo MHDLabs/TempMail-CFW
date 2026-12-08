@@ -31,10 +31,12 @@ try {
   const sql1 = readFileSync(join(dir, "0001_init.sql"), "utf8");
   const sql2 = readFileSync(join(dir, "0002_d1_content.sql"), "utf8");
   const sql3 = readFileSync(join(dir, "0003_telegram.sql"), "utf8");
+  const sql4 = readFileSync(join(dir, "0004_inbox_display_name.sql"), "utf8");
 
   db.exec(sql1);
   db.exec(sql2);
   db.exec(sql3);
+  db.exec(sql4);
 
   const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all().map((r) => r.name);
   const result = {
@@ -87,6 +89,12 @@ try {
     probes.reapply0003Throws = false;
   } catch {
     probes.reapply0003Throws = true;
+  }
+  try {
+    db.exec(sql4);
+    probes.reapply0004Throws = false;
+  } catch {
+    probes.reapply0004Throws = true;
   }
 
   console.log(JSON.stringify(result));

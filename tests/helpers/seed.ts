@@ -43,7 +43,7 @@ export async function seedInbox(
   env: Env,
   userId: number,
   address: string,
-  opts: { expiresInMs?: number; status?: "active" | "disabled" } = {},
+  opts: { expiresInMs?: number; status?: "active" | "disabled"; displayName?: string | null } = {},
 ): Promise<string> {
   const [localPart, domainName] = address.split("@");
   const domain = await getDb(env)
@@ -54,8 +54,8 @@ export async function seedInbox(
   const id = `inb-${address}`;
   await getDb(env)
     .prepare(
-      "INSERT INTO inboxes (id, user_id, domain_id, local_part, address, status, created_at, expires_at, message_count) " +
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)",
+      "INSERT INTO inboxes (id, user_id, domain_id, local_part, address, status, created_at, expires_at, message_count, display_name) " +
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)",
     )
     .bind(
       id,
@@ -66,6 +66,7 @@ export async function seedInbox(
       opts.status ?? "active",
       iso(),
       iso(opts.expiresInMs ?? 86_400_000),
+      opts.displayName ?? null,
     )
     .run();
   return id;

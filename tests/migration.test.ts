@@ -43,6 +43,7 @@ describe("migrations on a disposable database", () => {
     // 0003 additions on pre-existing tables.
     expect(report.columns["inboxes"]).toContain("user_id");
     expect(report.columns["inboxes"]).toContain("status");
+    expect(report.columns["inboxes"]).toContain("display_name");
     expect(report.columns["domains"]).toContain("is_active");
     expect(report.columns["messages"]).toContain("dedup_hash");
     expect(report.columns["messages"]).toContain("skipped_attachments");
@@ -61,9 +62,10 @@ describe("migrations on a disposable database", () => {
     expect(report.probes["duplicateHashThrows"]).toBe(true);
   });
 
-  it("0001 is re-runnable (IF NOT EXISTS); 0003 ADD COLUMN is not — D1 tracks applied state", () => {
+  it("0001 is re-runnable (IF NOT EXISTS); additive migrations are tracked exactly once", () => {
     const report = runMigrations();
     expect(report.probes["reapply0001Ok"]).toBe(true);
     expect(report.probes["reapply0003Throws"]).toBe(true);
+    expect(report.probes["reapply0004Throws"]).toBe(true);
   });
 });
