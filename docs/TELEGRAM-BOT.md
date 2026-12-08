@@ -32,12 +32,16 @@ Methods used: `setWebhook` (owner setup, outside the Worker), `sendRichMessage`,
 - Destructive actions use confirmation callbacks; multi-step state lives server-side in `ui_state` with a 30-minute TTL.
 - Rate limits (D1): inbox creation 10/hour, search 30/min, admin mutations 60/min, text input 30/min.
 
-## Webhook setup (owner action, after secrets are synced)
-1. Sync the three Telegram secrets to the Worker via the deploy workflow's `workflow_dispatch` secret-sync job (never paste secrets into chat or code).
-2. Register the webhook (from a trusted machine, with the real bot token and webhook URL):
-   `POST https://api.telegram.org/bot<TOKEN>/setWebhook` with `url=https://<worker-domain>/telegram`, `secret_token=<TELEGRAM_WEBHOOK_SECRET>`, `allowed_updates=["message","callback_query"]`, `drop_pending_updates=true` on first setup if stale updates must be discarded.
-3. Verify with `getWebhookInfo`: the URL matches, `has_custom_certificate` is false, and no `last_error_message` persists.
-4. Rotating the webhook secret requires updating the GitHub Actions secret, re-running secret sync, and re-running `setWebhook` with the new `secret_token` — in that order.
+## Webhook setup (automated by production deployment)
+The production `deploy` workflow performs webhook registration after the existing Worker is deployed:
+1. It reads `TELEGRAM_BOT_TOKEN` and `TELEGRAM_WEBHOOK_SECRET` from GitHub Actions secrets; never paste either value into chat, code, or logs.
+2. It preserves an existing HTTPS webhook URL ending in `/telegram` (including a custom domain). If no valid URL is registered, it discovers the Cloudflare Workers account subdomain and uses `https://email.<account-subdomain>.workers.dev/telegram`.
+3. It calls `setWebhook` with the configured `secret_token` and `allowed_updates=["message","callback_query"]`, without discarding pending updates.
+4. It calls `getWebhookInfo` and verifies that Telegram reports the expected URL.
+
+For a custom endpoint or an account with `workers.dev` disabled, run GitHub Actions → Deploy production Worker → Run workflow, choose `deploy`, and provide the full HTTPS URL ending in `/telegram` in the optional `webhook_url` input.
+
+To rotate the webhook secret, update the GitHub Actions secret and run the `sync-secrets` action, then run `deploy` so the workflow re-registers the webhook with the new secret. Never send the bot token or webhook secret to the user-facing bot.
 
 ## Onboarding
 /start:
