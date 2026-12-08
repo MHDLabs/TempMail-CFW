@@ -1,11 +1,12 @@
 openapi: 3.1.0
 info:
-  title: TempMail-CFW API
-  version: 0.1.0
+  title: TempMail-CFW Legacy REST API (Historical)
+  version: 0.1.0-legacy
   description: |
-    Temporary email platform API.
-    Legacy routes under /email and /health remain for compatibility.
-    Prefer /api/v1 for new integrations.
+    HISTORICAL REFERENCE ONLY.
+    This OpenAPI document describes the previous REST-oriented product.
+    The accepted target product is Telegram-first and does not promise a public REST API.
+    Do not build new integrations against this document unless the owner explicitly approves a legacy compatibility requirement.
   license:
     name: MIT
 servers:
