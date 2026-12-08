@@ -1,21 +1,23 @@
 # Changelog
 
-## 0.1.0 — rebuild (feat/tempmail-cfw-rebuild)
+## Unreleased — Telegram-first transition
 
-### Added
-- Modular TypeScript + Hono Worker architecture
-- D1 schema for domains, inboxes, messages, attachments, sessions
-- R2 storage for HTML, raw MIME, and attachments
-- Legacy API compatibility (`/email`, `/health`, `/auth`)
-- Versioned API under `/api/v1`
-- Email ingestion via Cloudflare Email Routing + PostalMime
-- Admin sessions (`__Host-session`), rate limits, scheduled cleanup
-- Liquid Glass web panel (React + Vite + Tailwind)
-- Deterministic OTP extraction on messages
-- Optional signed webhooks (`WEBHOOK_URL`, `WEBHOOK_SECRET`)
+### Product direction
+- Replaced web/API-first product description with Telegram-first requirements.
+- Defined separate user and administrator dashboards in the same Telegram bot.
+- Set Cloudflare Worker email as the existing production target.
+- Defined D1-only application storage and temporary attachment BLOB lifecycle.
+- Excluded standalone web panel, Mini App, public REST API, R2 and outbound SMTP.
 
-### Security
-- Inbox tokens stored hashed; constant-time compare
-- Admin password verified with PBKDF2 stretch
-- HTML sanitization; attachment downloads authenticated
-- CSRF header required for cookie-authenticated admin mutations
+### Documentation
+- Reworked product, architecture, security, database, retention and development documentation.
+- Replaced inaccurate completed roadmap with verifiable implementation phases.
+- Added Telegram Bot API/Rich Message requirements and deployment/secret management guide.
+
+### Automation
+- Added automatic production deployment for runtime changes pushed to main.
+- Deployment applies pending D1 migrations before updating the existing Worker.
+- Documentation-only commits do not trigger Worker deployment.
+
+### Important
+This records documentation and deployment preparation. It does not claim Telegram runtime features are implemented or that a production deployment has occurred.
