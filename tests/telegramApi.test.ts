@@ -22,6 +22,21 @@ describe("TelegramApi classification", () => {
     expect(JSON.parse(String(call[1]!.body))).toMatchObject({ chat_id: 1, text: "hi" });
   });
 
+  it("calls the fetch implementation with the global execution context", async () => {
+    const fetchImpl = vi.fn(function (this: unknown) {
+      expect(this).toBe(globalThis);
+      return Promise.resolve({
+        status: 200,
+        json: async () => okResult({ message_id: 8, chat: { id: 1, type: "private" }, date: 1 }),
+      } as Response);
+    }) as unknown as typeof fetch;
+    const api = new TelegramApi("tok", { fetchImpl });
+    await expect(api.sendMessage({ chatId: 1, text: "context check" })).resolves.toMatchObject({
+      message_id: 8,
+    });
+    expect(fetchImpl).toHaveBeenCalledOnce();
+  });
+
   it("does not leak the token into the URL path check (token is in the path by API design)", async () => {
     // The Bot API requires the token in the request path; the guarantee is
     // that the token is never logged. This test pins the URL shape.
