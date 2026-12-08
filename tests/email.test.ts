@@ -4,7 +4,7 @@ import { readStreamBounded } from "../src/email/parse";
 
 describe("sanitizeHtml", () => {
   it("strips script tags", () => {
-    const out = sanitizeHtml('<p>Hi</p><script>alert(1)</script><b>ok</b>');
+    const out = sanitizeHtml("<p>Hi</p><script>alert(1)</script><b>ok</b>");
     expect(out).toContain("<p>Hi</p>");
     expect(out).toContain("<b>ok</b>");
     expect(out.toLowerCase()).not.toContain("<script");

@@ -1,161 +1,211 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { AppConfig, Env } from "../src/types/env";
-import type { InboxRow } from "../src/types/inbox";
-import { constantTimeCompare, generateRandomName, hashToken } from "../src/security/tokens";
-import { isValidLocalPart } from "../src/utils/validation";
-
-const store = {
-  domains: new Map<string, { id: string; name: string; created_at: string }>(),
-  inboxes: new Map<string, InboxRow>(),
-};
-
-vi.mock("../src/repositories/inboxRepo", () => ({
-  ensureDomain: vi.fn(async (_env: Env, domainName: string) => {
-    const existing = [...store.domains.values()].find((d) => d.name === domainName);
-    if (existing) return existing;
-    const row = { id: crypto.randomUUID(), name: domainName, created_at: new Date().toISOString() };
-    store.domains.set(row.id, row);
-    return row;
-  }),
-  findInboxByLocalPart: vi.fn(async (_env: Env, domainId: string, localPart: string) => {
-    return (
-      [...store.inboxes.values()].find(
-        (i) => i.domain_id === domainId && i.local_part === localPart,
-      ) ?? null
-    );
-  }),
-  findInboxByAddress: vi.fn(async (_env: Env, address: string) => {
-    return [...store.inboxes.values()].find((i) => i.address === address) ?? null;
-  }),
-  findInboxById: vi.fn(async (_env: Env, id: string) => store.inboxes.get(id) ?? null),
-  insertInbox: vi.fn(async (_env: Env, row: InboxRow) => {
-    const clash = [...store.inboxes.values()].find(
-      (i) => i.domain_id === row.domain_id && i.local_part === row.local_part,
-    );
-    if (clash) throw new Error("UNIQUE constraint failed");
-    store.inboxes.set(row.id, { ...row, message_count: row.message_count ?? 0 });
-  }),
-  deleteInboxById: vi.fn(async (_env: Env, id: string) => {
-    store.inboxes.delete(id);
-  }),
-  listMessagesForInbox: vi.fn(async () => []),
-}));
-
-vi.mock("../src/services/cleanupService", () => ({
-  purgeInbox: vi.fn(async (_env: Env, id: string) => {
-    store.inboxes.delete(id);
-  }),
-  runCleanup: vi.fn(async () => ({ inboxesDeleted: 0, sessionsDeleted: 0 })),
-}));
-
+import { describe, expect, it } from "vitest";
+import { loadSettings } from "../src/config";
+import { getDb } from "../src/storage/d1";
 import {
-  checkNameAvailable,
-  createInbox,
-  deleteInboxByName,
-  extractBearer,
-  getInboxByName,
+  createInboxForUser,
+  deleteOwnedInbox,
+  extendInbox,
+  getOwnedInboxOrThrow,
+  lifetimeOptions,
+  setInboxExpiry,
+  setOwnedInboxEnabled,
 } from "../src/services/inboxService";
+import { AppError } from "../src/utils/errors";
+import type { Env } from "../src/types/env";
+import { fakeEnv } from "./helpers/fakeDb";
+import { seedDomain, seedInbox, seedUser } from "./helpers/seed";
 
-const config: AppConfig = {
-  domains: ["example.com"],
-  defaultDomain: "example.com",
-  inboxTtlSeconds: 3600,
-  sessionTtlSeconds: 43200,
-  maxMessagesPerInbox: 50,
-  maxMessageSizeBytes: 1_048_576,
-  maxAttachmentSizeBytes: 10_485_760,
-  maxNameLength: 32,
-  panelPassword: null,
-  sessionSecret: null,
-};
+function env(): Env {
+  return fakeEnv({ EMAIL_DOMAINS: "example.com,alt.example.com" }) as unknown as Env;
+}
 
-const env = {} as Env;
+async function setup() {
+  const e = env();
+  await seedUser(e, 100);
+  const settings = await loadSettings(e);
+  return { e, settings };
+}
 
-beforeEach(() => {
-  store.domains.clear();
-  store.inboxes.clear();
-});
-
-describe("validation helpers", () => {
-  it("validates local parts", () => {
-    expect(isValidLocalPart("abc")).toBe(true);
-    expect(isValidLocalPart("ab")).toBe(false);
-    expect(isValidLocalPart("bad name")).toBe(false);
-  });
-
-  it("extracts bearer tokens", () => {
-    expect(extractBearer("Bearer abc123")).toBe("abc123");
-    expect(extractBearer("Basic x")).toBeNull();
-    expect(extractBearer(undefined)).toBeNull();
-  });
-
-  it("hashes and compares tokens", async () => {
-    const h1 = await hashToken("secret");
-    const h2 = await hashToken("secret");
-    expect(constantTimeCompare(h1, h2)).toBe(true);
-    expect(constantTimeCompare(h1, await hashToken("other"))).toBe(false);
-  });
-
-  it("generates random names", () => {
-    expect(generateRandomName(8)).toMatch(/^[a-f0-9]{16}$/);
-  });
-});
-
-describe("createInbox", () => {
-  it("creates random inbox", async () => {
-    const result = await createInbox(env, config, {});
-    expect(result.email).toMatch(/^[a-f0-9]+@example\.com$/);
-    expect(result.token).toHaveLength(64);
-    expect(result.id).toBeTruthy();
-    expect(Date.parse(result.expires_at)).toBeGreaterThan(Date.now());
-  });
-
-  it("creates custom name", async () => {
-    const result = await createInbox(env, config, { name: "testuser" });
-    expect(result.email).toBe("testuser@example.com");
-  });
-
-  it("rejects invalid name", async () => {
-    await expect(createInbox(env, config, { name: "ab" })).rejects.toMatchObject({
-      code: "INVALID_NAME",
+describe("createInboxForUser", () => {
+  it("creates a random inbox on a configured domain", async () => {
+    const { e, settings } = await setup();
+    const { inbox } = await createInboxForUser(e, settings, 100, {
+      domainName: "example.com",
+      lifetimeSeconds: 3600,
     });
+    expect(inbox.address).toMatch(/^[a-f0-9]{16}@example\.com$/);
+    expect(inbox.user_id).toBe(100);
+    expect(inbox.status).toBe("active");
+    expect(Date.parse(inbox.expires_at)).toBeGreaterThan(Date.now());
   });
 
-  it("rejects taken name", async () => {
-    await createInbox(env, config, { name: "taken" });
-    await expect(createInbox(env, config, { name: "taken" })).rejects.toMatchObject({
-      code: "NAME_TAKEN",
+  it("creates a custom inbox and rejects a taken name with alternatives", async () => {
+    const { e, settings } = await setup();
+    await createInboxForUser(e, settings, 100, {
+      localPart: "taken",
+      domainName: "example.com",
+      lifetimeSeconds: 3600,
     });
+    const err = await createInboxForUser(e, settings, 100, {
+      localPart: "taken",
+      domainName: "example.com",
+      lifetimeSeconds: 3600,
+    }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(AppError);
+    expect((err as AppError).code).toBe("NAME_TAKEN");
+    const alternatives = ((err as AppError).details as { alternatives?: string[] } | undefined)
+      ?.alternatives;
+    expect(alternatives).toBeDefined();
+    expect(alternatives!.length).toBeGreaterThan(0);
+  });
+
+  it("rejects invalid custom names", async () => {
+    const { e, settings } = await setup();
+    await expect(
+      createInboxForUser(e, settings, 100, {
+        localPart: "ab",
+        domainName: "example.com",
+        lifetimeSeconds: 3600,
+      }),
+    ).rejects.toMatchObject({ code: "INVALID_NAME" });
+  });
+
+  it("rejects unknown domains instead of materializing them", async () => {
+    const { e, settings } = await setup();
+    await expect(
+      createInboxForUser(e, settings, 100, { domainName: "evil.example", lifetimeSeconds: 3600 }),
+    ).rejects.toMatchObject({ code: "INVALID_REQUEST" });
+  });
+
+  it("rejects disabled domains", async () => {
+    const { e, settings } = await setup();
+    await seedDomain(e, "off.example", false);
+    await expect(
+      createInboxForUser(e, settings, 100, { domainName: "off.example", lifetimeSeconds: 3600 }),
+    ).rejects.toMatchObject({ code: "INVALID_REQUEST" });
+  });
+
+  it("enforces lifetime bounds", async () => {
+    const { e, settings } = await setup();
+    await expect(
+      createInboxForUser(e, settings, 100, { domainName: "example.com", lifetimeSeconds: 60 }),
+    ).rejects.toMatchObject({ code: "INVALID_REQUEST" });
+    await expect(
+      createInboxForUser(e, settings, 100, {
+        domainName: "example.com",
+        lifetimeSeconds: 999_999_999,
+      }),
+    ).rejects.toMatchObject({ code: "INVALID_REQUEST" });
+  });
+
+  it("enforces the active-inbox quota and per-user overrides", async () => {
+    const { e, settings } = await setup();
+    for (let i = 0; i < 5; i += 1) {
+      await createInboxForUser(e, settings, 100, {
+        domainName: "example.com",
+        lifetimeSeconds: 3600,
+      });
+    }
+    await expect(
+      createInboxForUser(e, settings, 100, { domainName: "example.com", lifetimeSeconds: 3600 }),
+    ).rejects.toMatchObject({ code: "LIMIT_REACHED" });
+    // Per-user override raises the quota.
+    await getDb(e)
+      .prepare(
+        "INSERT INTO user_limits (telegram_id, max_active_inboxes, updated_at) VALUES (?, ?, ?)",
+      )
+      .bind(100, 6, new Date().toISOString())
+      .run();
+    const created = await createInboxForUser(e, settings, 100, {
+      domainName: "example.com",
+      lifetimeSeconds: 3600,
+    });
+    expect(created.inbox.address).toContain("@example.com");
+  });
+
+  it("reuses an expired inbox's name after purging it", async () => {
+    const { e, settings } = await setup();
+    await seedInbox(e, 100, "stale@example.com", { expiresInMs: -1000 });
+    const { inbox } = await createInboxForUser(e, settings, 100, {
+      localPart: "stale",
+      domainName: "example.com",
+      lifetimeSeconds: 3600,
+    });
+    expect(inbox.address).toBe("stale@example.com");
+  });
+
+  it("creates on the second configured domain", async () => {
+    const { e, settings } = await setup();
+    const { inbox } = await createInboxForUser(e, settings, 100, {
+      domainName: "alt.example.com",
+      lifetimeSeconds: 3600,
+    });
+    expect(inbox.address).toContain("@alt.example.com");
   });
 });
 
-describe("checkNameAvailable", () => {
-  it("reports available and taken", async () => {
-    const a = await checkNameAvailable(env, config, "free");
-    expect(a.available).toBe(true);
-    await createInbox(env, config, { name: "free" });
-    const b = await checkNameAvailable(env, config, "free");
-    expect(b.available).toBe(false);
-  });
-});
-
-describe("get and delete inbox", () => {
-  it("reads with valid token and rejects bad token", async () => {
-    const created = await createInbox(env, config, { name: "reader" });
-    const ok = await getInboxByName(env, config, "reader", created.token);
-    expect(ok.inbox.email).toBe("reader@example.com");
-    expect(ok.messages).toEqual([]);
-
-    await expect(getInboxByName(env, config, "reader", "wrong")).rejects.toMatchObject({
-      code: "UNAUTHORIZED",
-    });
-  });
-
-  it("deletes inbox with token", async () => {
-    const created = await createInbox(env, config, { name: "gone" });
-    await deleteInboxByName(env, config, "gone", created.token);
-    await expect(getInboxByName(env, config, "gone", created.token)).rejects.toMatchObject({
+describe("ownership and lifecycle", () => {
+  it("getOwnedInboxOrThrow enforces ownership and expiry", async () => {
+    const { e } = await setup();
+    await seedUser(e, 200);
+    const id = await seedInbox(e, 100, "mine@example.com");
+    await expect(getOwnedInboxOrThrow(e, 200, id)).rejects.toMatchObject({
       code: "INBOX_NOT_FOUND",
     });
+    await expect(getOwnedInboxOrThrow(e, 100, id)).resolves.toMatchObject({
+      address: "mine@example.com",
+    });
+    const expiredId = await seedInbox(e, 100, "old@example.com", { expiresInMs: -1000 });
+    await expect(getOwnedInboxOrThrow(e, 100, expiredId)).rejects.toMatchObject({
+      code: "INBOX_NOT_FOUND",
+    });
+  });
+
+  it("extendInbox and setInboxExpiry respect the max lifetime", async () => {
+    const { e, settings } = await setup();
+    const id = await seedInbox(e, 100, "ext@example.com", { expiresInMs: 3600_000 });
+    const extended = await extendInbox(e, settings, 100, id, 3600);
+    expect(Date.parse(extended.expires_at)).toBeGreaterThan(
+      Date.parse(new Date(Date.now() + 3600_000).toISOString()) - 5000,
+    );
+    await expect(extendInbox(e, settings, 100, id, 604_800 * 2)).rejects.toMatchObject({
+      code: "INVALID_REQUEST",
+    });
+    const reset = await setInboxExpiry(e, settings, 100, id, 3600);
+    expect(Date.parse(reset.expires_at)).toBeGreaterThan(Date.now());
+    await expect(setInboxExpiry(e, settings, 100, id, 60)).rejects.toMatchObject({
+      code: "INVALID_REQUEST",
+    });
+  });
+
+  it("deleteOwnedInbox purges only the owner's inbox", async () => {
+    const { e } = await setup();
+    await seedUser(e, 200);
+    const id = await seedInbox(e, 100, "del@example.com");
+    await expect(deleteOwnedInbox(e, 200, id)).rejects.toMatchObject({ code: "INBOX_NOT_FOUND" });
+    await deleteOwnedInbox(e, 100, id);
+    await expect(getOwnedInboxOrThrow(e, 100, id)).rejects.toMatchObject({
+      code: "INBOX_NOT_FOUND",
+    });
+  });
+
+  it("setOwnedInboxEnabled toggles status", async () => {
+    const { e } = await setup();
+    const id = await seedInbox(e, 100, "tog@example.com");
+    const disabled = await setOwnedInboxEnabled(e, 100, id, false);
+    expect(disabled.status).toBe("disabled");
+    const enabled = await setOwnedInboxEnabled(e, 100, id, true);
+    expect(enabled.status).toBe("active");
+  });
+});
+
+describe("lifetimeOptions", () => {
+  it("filters presets to the allowed window and includes the default", async () => {
+    const { settings } = await setup();
+    const options = lifetimeOptions(settings, 604_800);
+    expect(options).toContain(3600);
+    expect(options).toContain(86_400);
+    expect(options.every((o) => o >= 300 && o <= 604_800)).toBe(true);
+    expect(lifetimeOptions(settings, 3600)).not.toContain(86_400);
   });
 });
