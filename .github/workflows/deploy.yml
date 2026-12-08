@@ -21,6 +21,7 @@ on:
         options:
           - deploy
           - sync-secrets
+          - inspect-db
         default: deploy
       webhook_url:
         description: "Optional full HTTPS webhook URL ending in /telegram (overrides automatic workers.dev discovery)"
@@ -36,7 +37,7 @@ concurrency:
 
 jobs:
   deploy:
-    if: ${{ github.event_name == 'push' || inputs.action == 'deploy' }}
+    if: ${{ (github.event_name == 'push' && !contains(github.event.head_commit.message, '[inspect-db]')) || (github.event_name == 'workflow_dispatch' && inputs.action == 'deploy') }}
     name: Verify and deploy email Worker
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -151,6 +152,46 @@ jobs:
           fi
 
           echo "Telegram webhook is registered and verified for $WEBHOOK_URL."
+
+  inspect-db:
+    if: ${{ (github.event_name == 'push' && contains(github.event.head_commit.message, '[inspect-db]')) || (github.event_name == 'workflow_dispatch' && inputs.action == 'inspect-db') }}
+    name: Inspect production D1 schema (read-only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci --legacy-peer-deps
+
+      - name: Validate Cloudflare token
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::CLOUDFLARE_API_TOKEN is missing."
+            exit 1
+          fi
+
+      - name: Read remote migration history and table schemas
+        run: |
+          set -euo pipefail
+          npx wrangler d1 migrations list tempmail-cfw --remote
+          for table in domains inboxes messages attachments; do
+            echo "::group::PRAGMA table_info($table)"
+            npx wrangler d1 execute tempmail-cfw --remote --command "PRAGMA table_info($table)"
+            echo "::endgroup::"
+          done
+          echo "::group::D1 migration ledger"
+          npx wrangler d1 execute tempmail-cfw --remote --command "SELECT name, applied_at FROM d1_migrations ORDER BY applied_at"
+          echo "::endgroup::"
 
   sync-secrets:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.action == 'sync-secrets' }}
