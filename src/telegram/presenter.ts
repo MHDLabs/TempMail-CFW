@@ -1,6 +1,6 @@
 import type { TelegramApi, TelegramPermanentError } from "./api";
 import { TelegramRetryableError } from "./api";
-import { toFallback, type Screen } from "./rich";
+import { toFallback, toRichMessage, type Screen } from "./rich";
 
 export type DashboardKind = "rich" | "std";
 
@@ -19,28 +19,36 @@ export async function sendScreen(
   chatId: number,
   screen: Screen,
 ): Promise<SentDashboard> {
-  // Telegram Bot API has no sendRichMessage method. Use the supported
-  // sendMessage endpoint and its standard HTML + inline-keyboard representation.
-  const fallback = toFallback(screen);
   try {
-    const msg = await api.sendMessage({
+    const msg = await api.sendRichMessage({
       chatId,
-      text: fallback.text,
-      parseMode: "HTML",
-      replyMarkup: fallback.replyMarkup,
+      richMessage: toRichMessage(screen),
       disableNotification: screen.disableNotification,
     });
-    return { messageId: msg.message_id, kind: "std" };
+    return { messageId: msg.message_id, kind: "rich" };
   } catch (err) {
     if (err instanceof TelegramRetryableError) throw err;
-    // Last resort: plain text without parse_mode (entity errors in fallback).
-    const msg = await api.sendMessage({
-      chatId,
-      text: fallback.text.replace(/<[^>]+>/g, ""),
-      replyMarkup: fallback.replyMarkup,
-      disableNotification: screen.disableNotification,
-    });
-    return { messageId: msg.message_id, kind: "std" };
+    const fallback = toFallback(screen);
+    try {
+      const msg = await api.sendMessage({
+        chatId,
+        text: fallback.text,
+        parseMode: "HTML",
+        replyMarkup: fallback.replyMarkup,
+        disableNotification: screen.disableNotification,
+      });
+      return { messageId: msg.message_id, kind: "std" };
+    } catch (err2) {
+      if (err2 instanceof TelegramRetryableError) throw err2;
+      // Last resort: plain text without parse_mode (entity errors in fallback).
+      const msg = await api.sendMessage({
+        chatId,
+        text: fallback.text.replace(/<[^>]+>/g, ""),
+        replyMarkup: fallback.replyMarkup,
+        disableNotification: screen.disableNotification,
+      });
+      return { messageId: msg.message_id, kind: "std" };
+    }
   }
 }
 
@@ -56,20 +64,40 @@ export async function editScreen(
   kind: DashboardKind,
   screen: Screen,
 ): Promise<SentDashboard | null> {
-  const fallback = toFallback(screen);
   try {
-    await api.editMessageText({
-      chatId,
-      messageId,
-      text: fallback.text,
-      replyMarkup: fallback.replyMarkup,
-    });
-    return { messageId, kind: "std" };
+    if (kind === "rich") {
+      await api.editMessageText({ chatId, messageId, richMessage: toRichMessage(screen) });
+    } else {
+      const fallback = toFallback(screen);
+      await api.editMessageText({
+        chatId,
+        messageId,
+        text: fallback.text,
+        replyMarkup: fallback.replyMarkup,
+      });
+    }
+    return { messageId, kind };
   } catch (err) {
     if (err instanceof TelegramRetryableError) throw err;
-    // Legacy rich dashboards cannot be edited through the standard Bot API;
-    // the caller will send a fresh standard message instead.
-    if (isUneditable(err) || kind === "rich") return null;
+    if (kind === "rich") {
+      // The original may have been a rich message the client can no longer
+      // edit as rich, or rich editing may be rejected: try a standard edit.
+      try {
+        const fallback = toFallback(screen);
+        await api.editMessageText({
+          chatId,
+          messageId,
+          text: fallback.text,
+          replyMarkup: fallback.replyMarkup,
+        });
+        return { messageId, kind: "std" };
+      } catch (err2) {
+        if (err2 instanceof TelegramRetryableError) throw err2;
+        if (isUneditable(err2)) return null;
+        return null;
+      }
+    }
+    if (isUneditable(err)) return null;
     return null;
   }
 }
