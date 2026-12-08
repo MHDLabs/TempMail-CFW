@@ -11,7 +11,21 @@ on:
       - "package-lock.json"
       - "tsconfig.json"
       - "wrangler.toml"
+      - ".github/workflows/deploy.yml"
   workflow_dispatch:
+    inputs:
+      action:
+        description: "Choose whether to deploy the application or only synchronize Telegram secrets"
+        required: true
+        type: choice
+        options:
+          - deploy
+          - sync-secrets
+        default: deploy
+      webhook_url:
+        description: "Optional full HTTPS webhook URL ending in /telegram (overrides automatic workers.dev discovery)"
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -22,12 +36,16 @@ concurrency:
 
 jobs:
   deploy:
-    if: ${{ github.event_name == 'push' }}
+    if: ${{ github.event_name == 'push' || inputs.action == 'deploy' }}
     name: Verify and deploy email Worker
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_ADMIN_ID: ${{ secrets.TELEGRAM_ADMIN_ID }}
+      TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
+      WEBHOOK_URL_OVERRIDE: ${{ inputs.webhook_url }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -54,10 +72,6 @@ jobs:
         run: npx wrangler deploy --dry-run
 
       - name: Validate required deployment secrets
-        env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_ADMIN_ID: ${{ secrets.TELEGRAM_ADMIN_ID }}
-          TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
         run: |
           set -euo pipefail
           for name in CLOUDFLARE_API_TOKEN TELEGRAM_BOT_TOKEN TELEGRAM_ADMIN_ID TELEGRAM_WEBHOOK_SECRET; do
@@ -77,8 +91,69 @@ jobs:
       - name: Deploy existing Worker
         run: npx wrangler deploy --name email
 
+      - name: Register and verify Telegram webhook
+        run: |
+          set -euo pipefail
+
+          # Preserve an existing HTTPS endpoint when it already targets this Worker route.
+          CURRENT_INFO="$(curl --fail --silent --show-error             "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getWebhookInfo")"
+          if ! jq -e '.ok == true' >/dev/null <<< "$CURRENT_INFO"; then
+            echo "::error::Telegram getWebhookInfo failed."
+            exit 1
+          fi
+          CURRENT_URL="$(jq -r '.result.url // empty' <<< "$CURRENT_INFO")"
+
+          if [ -n "$WEBHOOK_URL_OVERRIDE" ]; then
+            WEBHOOK_URL="$WEBHOOK_URL_OVERRIDE"
+          elif [[ "$CURRENT_URL" =~ ^https://[^[:space:]]+/telegram$ ]]; then
+            WEBHOOK_URL="$CURRENT_URL"
+          else
+            ACCOUNT_ID="$(awk -F'"' '/^account_id = / { print $2; exit }' wrangler.toml)"
+            if [ -z "$ACCOUNT_ID" ]; then
+              echo "::error::Could not read account_id from wrangler.toml."
+              exit 1
+            fi
+
+            SCRIPT_INFO="$(curl --fail --silent --show-error               -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN"               "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/workers/scripts/email/subdomain")"
+            if ! jq -e '.success == true' >/dev/null <<< "$SCRIPT_INFO"; then
+              echo "::error::Could not read the email Worker workers.dev status. Check Cloudflare API Token Workers Scripts read permission."
+              exit 1
+            fi
+            if [ "$(jq -r '.result.enabled // false' <<< "$SCRIPT_INFO")" != "true" ]; then
+              echo "::error::The email Worker workers.dev URL is disabled. Re-run workflow_dispatch with action=deploy and provide webhook_url ending in /telegram."
+              exit 1
+            fi
+
+            SUBDOMAIN_INFO="$(curl --fail --silent --show-error               -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN"               "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/workers/subdomain")"
+            if ! jq -e '.success == true and (.result.subdomain | type == "string" and length > 0)' >/dev/null <<< "$SUBDOMAIN_INFO"; then
+              echo "::error::Could not discover the Cloudflare workers.dev account subdomain. Provide webhook_url manually."
+              exit 1
+            fi
+            ACCOUNT_SUBDOMAIN="$(jq -r '.result.subdomain' <<< "$SUBDOMAIN_INFO")"
+            WEBHOOK_URL="https://email.$ACCOUNT_SUBDOMAIN.workers.dev/telegram"
+          fi
+
+          if ! [[ "$WEBHOOK_URL" =~ ^https://[^[:space:]]+/telegram$ ]]; then
+            echo "::error::Webhook URL must be HTTPS and end exactly with /telegram."
+            exit 1
+          fi
+
+          SET_RESULT="$(curl --fail --silent --show-error --request POST             "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/setWebhook"             --data-urlencode "url=$WEBHOOK_URL"             --data-urlencode "secret_token=$TELEGRAM_WEBHOOK_SECRET"             --data-urlencode 'allowed_updates=["message","callback_query"]')"
+          if ! jq -e '.ok == true and .result == true' >/dev/null <<< "$SET_RESULT"; then
+            echo "::error::Telegram rejected setWebhook. Response details are omitted to avoid leaking sensitive data."
+            exit 1
+          fi
+
+          VERIFIED_INFO="$(curl --fail --silent --show-error             "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getWebhookInfo")"
+          if ! jq -e --arg expected "$WEBHOOK_URL" '.ok == true and .result.url == $expected' >/dev/null <<< "$VERIFIED_INFO"; then
+            echo "::error::Telegram webhook verification failed: the registered URL does not match the requested endpoint."
+            exit 1
+          fi
+
+          echo "Telegram webhook is registered and verified for $WEBHOOK_URL."
+
   sync-secrets:
-    if: ${{ github.event_name == 'workflow_dispatch' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.action == 'sync-secrets' }}
     name: Provision or rotate Telegram Worker secrets
     runs-on: ubuntu-latest
     timeout-minutes: 15
