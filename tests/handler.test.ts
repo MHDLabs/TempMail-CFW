@@ -141,6 +141,17 @@ describe("handleTelegramUpdate — callbacks", () => {
     expect(api.count("editMessageText")).toBe(0);
   });
 
+  it("rejects the exact admin dashboard callback from non-admin users", async () => {
+    const e = env();
+    const api = new FakeTelegramApi();
+    await seedUser(e, 100, "approved");
+    const data = await registerCallback(e, 100, "admin", {});
+    await update(e, api, callbackUpdate(1, 100, data));
+    const answer = api.last("answerCallbackQuery")!;
+    expect(String(answer.params["text"] ?? "")).toContain("اجازه");
+    expect(api.count("editMessageText")).toBe(0);
+  });
+
   it("answers stale/unknown callback data as expired", async () => {
     const e = env();
     const api = new FakeTelegramApi();
@@ -262,6 +273,23 @@ describe("handleTelegramUpdate — admin flows", () => {
     await update(e, api, messageUpdate(2, 100, "/admin"));
     const userHtml = (api.last("sendRichMessage")!.params["richMessage"] as { html: string }).html;
     expect(userHtml).toContain("ایمیل جدید");
+  });
+
+  it("admin can open the admin dashboard from the user-home button", async () => {
+    const e = env();
+    const api = new FakeTelegramApi();
+    await seedUser(e, 999, "approved");
+
+    await update(e, api, messageUpdate(1, 999, "/menu"));
+    const adminButton = richCallbackDataFor(api, "مدیریت");
+    expect(adminButton).not.toBeNull();
+
+    await update(e, api, callbackUpdate(2, 999, adminButton!));
+    const html =
+      (api.last("editMessageText")?.params["richMessage"] as { html?: string } | undefined)?.html ??
+      "";
+    expect(html).toContain("مدیر");
+    expect(api.last("answerCallbackQuery")).toBeDefined();
   });
 
   it("admin can authorize a pending user with /adduser", async () => {
