@@ -1,96 +1,75 @@
 # PRODUCT.md — TempMail-CFW
 
-**Product name:** TempMail-CFW  
-**Owner:** MHDLabs  
-**License:** MIT  
-**Primary platform:** Cloudflare Workers  
+**Owner:** MHDLabs · **License:** MIT · **Runtime:** Cloudflare Workers · **Interface:** Telegram bot · **Production Worker:** email
 
-## One-sentence definition
+## Product definition
+A private Telegram-native temporary email service. Approved users create disposable addresses, receive inbound mail and manage messages in Telegram. One administrator manages users, domains, limits and service settings through a separate dashboard in the same bot.
 
-TempMail-CFW is a lightweight, self-hostable, privacy-conscious temporary email platform that lets you create disposable inboxes, receive real email, read messages and attachments safely, and throw everything away when done — with a clean API and a polished administration panel.
+## Roles
 
-## What we are building
+### Approved user
+- Starts the bot and selects Persian or English.
+- Creates random or custom inboxes across enabled domains.
+- Reads, refreshes, searches, extends or deletes only their own inboxes.
+- Receives new-mail notifications and opens message details/attachments.
+- Cannot access another user's data or administrator operations.
 
-A production-quality temporary email service focused on:
+### Single administrator
+- Identified only by TELEGRAM_ADMIN_ID.
+- Has a separate administrator navigation tree.
+- Can approve/disable users, manage limits/domains/settings, inspect delivery health and view operational statistics.
+- Cannot delegate admin privileges.
+- Sensitive operations require confirmation.
 
-1. **Disposable inboxes** (random or custom local-part)
-2. **Reliable inbound email** via Cloudflare Email Routing
-3. **Safe message viewing** (text + sanitized HTML)
-4. **Attachment storage and authenticated download** (R2)
-5. **Secure admin panel** (single-admin, session-based)
-6. **Backward-compatible public API** (legacy routes preserved)
-7. **Versioned modern API** (`/api/v1/...`)
-8. **Automatic retention and cleanup**
+No public registration or multi-admin RBAC.
 
-It is intentionally **not** a full business email suite, Google Workspace replacement, or multi-tenant SaaS with public user registration.
+## User journeys
+1. /start validates Telegram identity and account status.
+2. Pending/disabled users see an access state; approved users choose language if unset.
+3. User opens dashboard and creates random/custom address.
+4. User chooses domain and allowed lifetime; D1 enforces global uniqueness.
+5. Cloudflare Email Routing delivers mail to Worker.
+6. Worker validates recipient, parses MIME, deduplicates and persists message.
+7. D1 outbox delivers Telegram notification.
+8. User reads message, OTP and supported attachments.
+9. Expiry/deletion revokes access immediately; Cron later removes data.
 
-## Primary users
+## User dashboard
+New inbox, My inboxes, Messages, Settings, Help.
+Commands: /start, /menu, /new, /inbox, /refresh, /search, /settings, /help.
 
-| User | Goal |
-|------|------|
-| **Administrator** | Deploy once, manage domains, view all inboxes/messages, configure retention and secrets |
-| **API consumer / developer** | Create inboxes, poll messages, extract OTPs, integrate into tests or agents |
-| **Temporary inbox owner** | Use an address for a short time, read verification emails, discard |
+## Administrator dashboard
+Separate sections: Overview/health, Users, User detail and limits, Domains, Global settings, Delivery queue/failures, Statistics.
+Commands: /admin, /users, /adduser, /removeuser, /user, /setlimit, /setmaxage, /domains, /settings, /stats, /status.
 
-## Core user journeys
+## Email and attachments
+- Inbound only; no SMTP sending.
+- Newest messages first; simple search.
+- Deduplicate by Message-ID plus deterministic fallback.
+- OTP extraction is heuristic, never proof of authenticity.
+- Sanitize HTML; never execute remote content.
+- Small attachments are stored temporarily as D1 BLOBs, sent through Telegram, then raw bytes are deleted after success.
+- Keep Telegram file_id for resend; suspicious executables get a warning and are never executed.
 
-1. Admin logs into the panel with the configured password.
-2. Admin (or API client) creates a random or custom inbox.
-3. External service sends email to `name@configured-domain`.
-4. Cloudflare Email Routing delivers the message to the Worker.
-5. Worker parses MIME, stores metadata in D1, bodies/attachments in R2 when needed.
-6. Owner or admin retrieves messages via API or panel.
-7. Owner copies verification code or downloads attachment.
-8. Inbox expires or is deleted; all related data is cleaned up.
+## Out of scope
+Standalone web panel, Telegram Mini App, public REST API product surface, public registration, multiple admins, R2, public object URLs, outbound SMTP/IMAP, mandatory AI, Durable Objects/Queues/Vectorize without proven need, exactly-once Telegram delivery.
 
-## In scope (must ship)
+## Proposed defaults (not current runtime behavior)
+| Setting | Initial proposal |
+|---|---:|
+| Default inbox lifetime | 1 hour |
+| Maximum inbox lifetime | 24 hours |
+| Active inbox limit | 3 per user |
+| Random local-part length | 10 |
+| Maximum email size | 1 MiB |
+| Maximum attachment | 512 KiB |
+| Attachments per email | 768 KiB total |
+| Pending attachment BLOB quota | 20 MiB |
+| Pending attachment TTL | 24 hours |
+| Delivery retry limit | 5 |
+| Message order | Newest first |
 
-- Multiple configured domains
-- Random + custom username creation
-- Username availability check
-- Independent per-inbox bearer tokens (hashed storage)
-- Message list + detail (text + HTML)
-- Attachment extraction, R2 storage, authenticated download
-- Configurable retention + scheduled cleanup
-- Admin login / logout / session
-- Login rate limiting
-- Legacy API compatibility layer
-- Versioned REST API + OpenAPI
-- Liquid Glass admin UI (light / dark / system)
-- Deterministic OTP / verification-link extraction
-- Meaningful automated tests
-
-## Explicitly out of scope (for this rebuild)
-
-- Public end-user registration or multi-tenant organizations
-- Outbound SMTP / open relay
-- Full IMAP/SMTP proxy server
-- Mandatory AI providers (AI extraction remains optional and off by default)
-- Durable Objects / Queues / Vectorize unless a concrete need is proven later
-- Complex team / permission systems beyond single admin + inbox tokens
-- Marketing site or landing-page productization
-
-## Non-functional requirements
-
-- **Security first:** no plaintext tokens, no public R2, sandboxed HTML, CSRF protection for cookie mutations, constant-time compares where relevant.
-- **Privacy conscious:** short retention by default, no unnecessary logging of message bodies.
-- **Lightweight:** prefer native Cloudflare capabilities; every dependency must justify its weight.
-- **Maintainable:** modular TypeScript, clear boundaries, tests for security-sensitive and parsing paths.
-- **Compatible:** existing clients that use the current public API must continue to work.
-- **Accessible & responsive:** keyboard navigation, sufficient contrast, reduced-motion support.
+Validate all limits against D1, Worker memory, Email Routing and Telegram limits before release. These values remain proposals until implementation validation.
 
 ## Success criteria
-
-A successful delivery is a service that:
-
-- Receives real emails end-to-end
-- Stores and serves attachments securely
-- Preserves the existing public API contract
-- Offers a usable, beautiful admin panel in both themes
-- Cleans up expired data reliably
-- Can be deployed by following the deployment guide without undocumented steps
-- Has automated tests covering the critical paths
-
-## Status
-
-This document defines the product for the rebuild. Implementation follows the phased plan in `docs/ROADMAP.md`.
+Real inbound messages reach the right inbox; ownership and admin boundaries hold; duplicate updates/emails are controlled; notifications/attachments retry; expiry is immediate; dashboards are localized and navigable with fallback; tests pass; main-branch runtime changes deploy the existing email Worker.
