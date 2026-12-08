@@ -77,21 +77,17 @@ jobs:
       - name: Apply pending D1 migrations
         run: npx wrangler d1 migrations apply tempmail-cfw --remote
 
-      - name: Synchronize Telegram Worker secrets
+      - name: Synchronize Telegram Worker secrets (manual setup/rotation only)
+        if: ${{ github.event_name == 'workflow_dispatch' }}
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_ADMIN_ID: ${{ secrets.TELEGRAM_ADMIN_ID }}
           TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
         run: |
           set -euo pipefail
-          umask 077
-          trap 'rm -f .worker-secrets.json' EXIT
-          node -e 'require("node:fs").writeFileSync(".worker-secrets.json", JSON.stringify({
-            TELEGRAM_BOT_TOKEN: process.env.TELEGRAM_BOT_TOKEN,
-            TELEGRAM_ADMIN_ID: process.env.TELEGRAM_ADMIN_ID,
-            TELEGRAM_WEBHOOK_SECRET: process.env.TELEGRAM_WEBHOOK_SECRET
-          }), { mode: 0o600 })'
-          npx wrangler secret bulk .worker-secrets.json --name email
+          printf '%s' "$TELEGRAM_BOT_TOKEN" | npx wrangler secret put TELEGRAM_BOT_TOKEN --name email
+          printf '%s' "$TELEGRAM_ADMIN_ID" | npx wrangler secret put TELEGRAM_ADMIN_ID --name email
+          printf '%s' "$TELEGRAM_WEBHOOK_SECRET" | npx wrangler secret put TELEGRAM_WEBHOOK_SECRET --name email
 
       - name: Deploy existing Worker
         run: npx wrangler deploy --name email
