@@ -45,11 +45,12 @@ The service processes untrusted inbound email and private Telegram identity data
 
 ## Attachments
 - Enforce per-file, per-message and global pending-BLOB quotas before storing bytes.
-- Proposed starting limits: 512 KiB per file, 768 KiB per email, 20 MiB pending BLOBs.
-- Proposed TTL: 24 hours; retry limit: 5.
+- Implemented limits: 512 KiB per file, 768 KiB per email, 20 MiB pending BLOBs (admin-editable settings).
+- TTL: 24 hours; retry limit: 5.
 - Keep BLOBs only while upload is pending/retryable.
 - After upload, store file_id and delete raw bytes.
 - No public file URLs. Manual resend uses file_id when available.
+- Content is validated by magic bytes, not filename/declared type. Suspicious content is delivered with a warning, never silently blocked.
 
 ## Database and state
 - Use prepared D1 statements and database constraints.
@@ -61,7 +62,12 @@ The service processes untrusted inbound email and private Telegram identity data
 - Never rewrite applied migrations.
 
 ## Abuse controls
-Rate-limit onboarding, inbox creation, refresh/search and admin operations. Apply per-user quotas, bound result counts, respect Telegram retry_after and use bounded backoff. Do not retry permanent errors indefinitely.
+Rate-limit onboarding, inbox creation (10/hour), refresh/search (30/min) and admin operations (60/min) in D1. Apply per-user quotas, bound result counts, respect Telegram retry_after and use bounded backoff. Do not retry permanent errors indefinitely. Rate-limit storage failures fail open with a warning log (availability over strictness for non-critical paths); creation quotas are enforced by D1 unique constraints regardless.
+
+## Dependency security
+- `postal-mime` is the only runtime dependency and parses untrusted inbound mail. It must stay at >= 4.2.1: earlier versions carry CVE-2026-125756 (High, sender spoofing) and CVE-2026-124016 (Medium, nested-multipart DoS). See docs/SECURITY-AUDIT.md.
+- `npm audit` is blocked in the sandbox used for development (registry 403 `policy_denied`); re-run it from an unrestricted network before release and record the result. The historical "14 findings" claim is unverified.
+- `esbuild` 0.21.5 (transitive via Vitest's Vite, dev-only) carries GHSA-67mh-4wv8-2f99 (dev-server CORS). No dev-server command exists in this repo; do not add `vite --host`, Vitest UI/Browser Mode, or `esbuild serve` without upgrading the toolchain first.
 
 ## Logging and privacy
 Never log bot token, webhook secret, Cloudflare token, full email bodies, raw MIME, attachment bytes or sensitive callback state. Log safe request/update IDs, internal record IDs, status codes, durations and error categories only.

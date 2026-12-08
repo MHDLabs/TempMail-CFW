@@ -26,12 +26,24 @@ Accepted decisions that implementation must not silently reverse.
 | D-020 | GitHub Actions deploys runtime changes pushed to main |
 | D-021 | One Cloudflare API Token secret; account ID stays in wrangler.toml |
 | D-022 | Bot token, admin ID and webhook secret are GitHub Actions secrets synchronized to Worker secrets |
+| D-023 | Drop Hono/KV/AI/assets entirely; plain fetch handler. D1 is the only store |
+| D-024 | Rich Messages via verified `html` mode + InlineKeyboardMarkup actions; standard `sendMessage` fallback on rich failure; no speculative block JSON, no drafts/widgets |
+| D-025 | Settings live in D1 `settings` table, admin-editable; env vars are seed/fallback only |
+| D-026 | Domains live in D1, seeded from `EMAIL_DOMAINS` when the table is empty; DB wins after |
+| D-027 | Ingest is atomic via one D1 batch (message + attachments + outbox); transient failures throw (SMTP 4xx retry), permanent conditions `setReject` (5xx) |
+| D-028 | Notifications via D1 outbox + cron every 5 min + opportunistic `waitUntil` processing from the webhook handler only (never `waitUntil` from the email handler) |
+| D-029 | Callbacks are opaque D1 registry ids (`cb_<16 chars>`); all authorisation re-checked server-side on every callback; callbacks expire (24 h; confirmations 15 min) |
+| D-030 | Attachments: D1 BLOB, magic-byte validation, suspicious = warn + deliver, never silent block; file_id persisted, raw BLOB cleared after delivery |
+| D-031 | Rate limits in D1 (no KV). Legacy REST/web code deleted, not shimmed |
+| D-032 | Default inbox lifetime 24 h (86,400 s), max 7 d (604,800 s), min 300 s, 5 active inboxes/user. Mission §9 reference values; override the earlier PRODUCT.md proposals (1 h / 24 h / 3). Display timezone for dates is Asia/Tehran |
+| D-033 | Inbox creation only for configured domains: a D1 domain row, or an env-seed name materialized lazily on first use. Arbitrary domain names never create phantom domains |
+| D-034 | `postal-mime` pinned to >= 4.2.1: versions < 4.2.1 carry CVE-2026-125756 (High, sender spoofing via address-parser truncation) and CVE-2026-124016 (Medium, algorithmic-complexity DoS via nested multipart). The parser handles untrusted inbound mail, so this is a production-security floor, not a cosmetic bump |
 
-## Proposed operational defaults
-Numeric limits in PRODUCT.md are implementation starting points. Validate them against Cloudflare and Telegram constraints before locking them into settings or migrations.
+## Implemented operational defaults
+The numeric limits in PRODUCT.md are the implemented, admin-editable values (D-032). Env vars in `wrangler.toml` seed them; D1 `settings` rows win. `loadSettings` clamps min ≤ default ≤ max defensively.
 
 ## Compatibility and migration
-The current deployed Worker is the legacy implementation. Before removing old routes, web assets, KV bindings or old D1 columns, Phase 0 must inspect callers and identify externally used endpoints. The target product does not promise a permanent public REST API. Any retained compatibility shim must be deliberately scoped and documented.
+The legacy REST/web implementation was removed on 2026-12-08 (React SPA, Hono routes, panel-password/session auth, KV/AI bindings, static assets). No in-repository consumers of the old HTTP routes existed (no frontend or client code referenced them besides the deleted `web/` app itself). No compatibility shim was retained: the HTTP surface is `POST /telegram` and `GET /health` only. Whether an *external* consumer used the old routes cannot be determined from the repository; the removal is a deliberate, documented break (see docs/API-COMPATIBILITY.md). The owner should confirm no external integration depended on the old routes before relying on the removal in production. Historical migrations 0001/0002 were never edited; 0003 is additive only.
 
 ## Change policy
 Reversing an accepted decision requires an explicit owner decision and an update to this file before implementation.

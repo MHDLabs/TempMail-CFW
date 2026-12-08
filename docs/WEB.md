@@ -1,13 +1,6 @@
-# Legacy web panel — retirement notice
+# Legacy web panel — retired
 
-## Status
-The React/Vite web panel is not part of the target product. The accepted design is a Telegram-only interface with separate user and administrator dashboards. There will be no standalone web panel or Telegram Mini App.
+## Status: removed 2026-12-08
+The React/Vite web panel was deleted (`web/` directory, Worker `[assets]` configuration, and all web CI steps) as part of the Telegram-first implementation (v0.2.0). The accepted design is a Telegram-only interface with separate user and administrator dashboards. There is no standalone web panel or Telegram Mini App, and there is no plan to restore one.
 
-## Current repository state
-The web/ directory and Worker static asset configuration still exist in the legacy implementation. Do not remove them blindly.
-
-Phase 0 of ROADMAP.md must inventory route/asset dependencies, check external API consumers and deployed behavior, prepare a migration plan, then remove the SPA and asset binding only when replacement Telegram flows and operational checks are ready.
-
-Until removal is complete, the deployment workflow conditionally builds the legacy web workspace when it exists.
-
-This document is retained only to make the transition explicit.
+This document is retained only to make the retirement explicit. Do not reintroduce web assets without an explicit owner decision recorded in docs/DECISIONS.md.

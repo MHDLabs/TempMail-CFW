@@ -50,6 +50,7 @@ The Telegram-first documents define the target. Existing REST routes, React UI a
 
 ## Secrets and deployment
 - Never commit secrets, .dev.vars, bot tokens, Telegram IDs or Cloudflare credentials.
+- `postal-mime` must stay at >= 4.2.1: earlier versions carry CVE-2026-125756 and CVE-2026-124016 against untrusted inbound mail. Do not downgrade without a recorded owner decision.
 - Runtime Telegram values come from GitHub Actions secrets and are synchronized to Worker secrets by deploy workflow.
 - One Cloudflare auth secret: CLOUDFLARE_API_TOKEN. Account ID remains in wrangler.toml.
 - Production Worker remains named email.

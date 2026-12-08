@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: TempMail-CFW Legacy REST API (Historical)
+  title: TempMail-CFW Legacy REST API (RETIRED 2026-12-08 — historical reference only, routes removed)
   version: 0.1.0-legacy
   description: |
     HISTORICAL REFERENCE ONLY.
