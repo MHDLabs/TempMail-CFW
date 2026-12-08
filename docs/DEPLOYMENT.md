@@ -33,15 +33,16 @@ Sequence:
 4. Build legacy web assets only while web/ exists.
 5. Run Wrangler dry-run to validate the Worker bundle.
 6. Apply pending D1 migrations remotely.
-7. Only for workflow_dispatch, synchronize Telegram secrets to the existing Worker. Normal code pushes reuse the already-provisioned Worker secrets.
-8. Deploy with Wrangler using Worker name email.
+7. Deploy with Wrangler using Worker name email.
+
+The workflow_dispatch event runs a separate secret-provisioning job only; it does not apply migrations or deploy application code.
 
 Any failed check, migration or secret synchronization stops deployment.
 
 ## Worker secrets
-The workflow validates that all three Telegram Actions secrets exist on every run. It synchronizes them to Worker secrets only when started manually with workflow_dispatch. Normal code pushes do not rewrite secrets.
+The automatic deploy job validates that all three Telegram Actions secrets exist, but does not rewrite them on each code push. The separate sync-secrets job runs only through workflow_dispatch and does not run application tests, migrations or a code deployment.
 
-The current lockfile pins Wrangler v3.114.17, so the workflow uses the compatible secret put command during manual setup/rotation. Each secret put creates and immediately deploys a Worker version. The one-time setup/rotation run therefore updates the existing code with the new secrets before the final deploy step. After adding the four GitHub Actions secrets for the first time, run workflow_dispatch once to provision the Telegram Worker secrets before deploying Telegram-dependent code. Changing a GitHub secret alone does not update the Worker; run workflow_dispatch after setting or rotating a secret.
+The current lockfile pins Wrangler v3.114.17, so the workflow uses the compatible secret put command. Each secret put creates and immediately deploys a Worker version. A manual setup/rotation run therefore makes three successive secret-only versions of the existing code; after the run, all three values are present. After adding the four GitHub Actions secrets for the first time, run workflow_dispatch once to provision the Telegram Worker secrets before deploying Telegram-dependent code. Changing a GitHub secret alone does not update the Worker; run workflow_dispatch after setting or rotating a secret.
 
 ## Account ID and Worker name
 Keep the existing account ID and name = email in wrangler.toml. Only CLOUDFLARE_API_TOKEN is needed as Cloudflare authentication secret in GitHub Actions; Wrangler reads account ID from project config.
