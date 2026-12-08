@@ -34,11 +34,18 @@ export type DictKey =
   | "btnOpen"
   | "btnLanguage"
   | "btnResend"
+  | "btnCloseDashboard"
+  | "dashboardClosed"
+  | "dashboardCloseFailed"
   | "newTitle"
   | "newChooseType"
   | "btnRandom"
   | "btnCustom"
   | "askCustomName"
+  | "askInboxDisplayName"
+  | "inboxNameTooLong"
+  | "inboxNameLabel"
+  | "btnSkipName"
   | "customNameHint"
   | "invalidName"
   | "nameTaken"
@@ -52,6 +59,10 @@ export type DictKey =
   | "limitReached"
   | "inboxListTitle"
   | "inboxListEmpty"
+  | "btnSearchInboxes"
+  | "askInboxSearchQuery"
+  | "inboxSearchEmpty"
+  | "inboxSearchResults"
   | "inboxDetailTitle"
   | "messagesTitle"
   | "messagesEmpty"
@@ -217,14 +228,30 @@ const D: Dict = {
   btnOpen: { fa: "باز کردن", en: "Open" },
   btnLanguage: { fa: "🌐 زبان", en: "🌐 Language" },
   btnResend: { fa: "↻ ارسال دوباره", en: "↻ Resend" },
+  btnCloseDashboard: { fa: "✖ بستن داشبورد", en: "✖ Close dashboard" },
+  dashboardClosed: { fa: "داشبورد بسته شد.", en: "Dashboard closed." },
+  dashboardCloseFailed: {
+    fa: "بستن داشبورد ممکن نشد. دوباره تلاش کنید.",
+    en: "The dashboard could not be closed. Try again.",
+  },
   newTitle: { fa: "ایمیل جدید", en: "New inbox" },
   newChooseType: { fa: "نوع آدرس را انتخاب کنید:", en: "Choose the address type:" },
   btnRandom: { fa: "🎲 تصادفی", en: "🎲 Random" },
   btnCustom: { fa: "✏️ دلخواه", en: "✏️ Custom" },
   askCustomName: {
-    fa: "نام دلخواه آدرس را بفرستید (فقط حروف، عدد، _ و -):",
-    en: "Send the custom local part (letters, digits, _ and - only):",
+    fa: "بخش دلخواه قبل از @ را بفرستید (فقط حروف، عدد، _ و -):",
+    en: "Send the custom part before @ (letters, digits, _ and - only):",
   },
+  askInboxDisplayName: {
+    fa: "یک نام نمایشی برای اینباکس بفرستید. این نام فقط برای شناسایی داخل ربات است و روی آدرس ایمیل اثری ندارد.",
+    en: "Send a display name for this inbox. It is only used inside the bot and does not change the email address.",
+  },
+  inboxNameTooLong: {
+    fa: "نام نمایشی حداکثر ۴۸ نویسه است.",
+    en: "The display name can contain up to 48 characters.",
+  },
+  inboxNameLabel: { fa: "نام اینباکس", en: "Inbox name" },
+  btnSkipName: { fa: "بدون نام", en: "Skip name" },
   customNameHint: {
     fa: "حداقل ۳ حرف. نام باید در همه دامنه‌ها یکتا باشد.",
     en: "At least 3 characters. The name must be unique across all domains.",
@@ -250,6 +277,13 @@ const D: Dict = {
   },
   inboxListTitle: { fa: "ایمیل‌های من", en: "My inboxes" },
   inboxListEmpty: { fa: "هنوز ایمیلی نساخته‌اید.", en: "You have not created any inbox yet." },
+  btnSearchInboxes: { fa: "🔎 جست‌وجوی اینباکس‌ها", en: "🔎 Search inboxes" },
+  askInboxSearchQuery: {
+    fa: "نام یا آدرس اینباکس را برای جست‌وجو بفرستید:",
+    en: "Send an inbox name or address to search:",
+  },
+  inboxSearchEmpty: { fa: "اینباکسی با این مشخصات پیدا نشد.", en: "No matching inboxes found." },
+  inboxSearchResults: { fa: "نتایج جست‌وجو", en: "Search results" },
   inboxDetailTitle: { fa: "جزئیات ایمیل", en: "Inbox details" },
   messagesTitle: { fa: "پیام‌ها", en: "Messages" },
   messagesEmpty: { fa: "هنوز پیامی نرسیده است.", en: "No messages yet." },

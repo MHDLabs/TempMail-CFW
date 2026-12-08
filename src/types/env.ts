@@ -103,6 +103,7 @@ export interface InboxRow {
   message_count: number;
   user_id: number | null;
   status: "active" | "disabled";
+  display_name: string | null;
 }
 
 export interface MessageRow {

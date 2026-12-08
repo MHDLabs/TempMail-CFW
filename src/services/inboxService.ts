@@ -81,6 +81,7 @@ async function suggestAlternatives(
 
 export interface CreateInboxInput {
   localPart?: string;
+  displayName?: string | null;
   domainName: string;
   lifetimeSeconds: number;
 }
@@ -158,6 +159,7 @@ export async function createInboxForUser(
       message_count: 0,
       user_id: userId,
       status: "active",
+      display_name: input.displayName?.trim() || null,
     };
     try {
       await insertInbox(env, row);

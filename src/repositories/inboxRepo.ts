@@ -2,7 +2,7 @@ import { getDb } from "../storage/d1";
 import type { DomainRow, Env, InboxRow } from "../types/env";
 
 const INBOX_COLS =
-  "id, domain_id, local_part, address, token_hash, created_at, expires_at, message_count, user_id, status";
+  "id, domain_id, local_part, address, token_hash, created_at, expires_at, message_count, user_id, status, display_name";
 
 export async function ensureDomain(env: Env, domainName: string): Promise<DomainRow> {
   const db = getDb(env);
@@ -81,8 +81,8 @@ export async function insertInbox(env: Env, row: InboxRow): Promise<void> {
   await db
     .prepare(
       `INSERT INTO inboxes
-        (id, domain_id, local_part, address, token_hash, created_at, expires_at, message_count, user_id, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        (id, domain_id, local_part, address, token_hash, created_at, expires_at, message_count, user_id, status, display_name)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .bind(
       row.id,
@@ -95,6 +95,7 @@ export async function insertInbox(env: Env, row: InboxRow): Promise<void> {
       row.message_count,
       row.user_id,
       row.status,
+      row.display_name,
     )
     .run();
 }

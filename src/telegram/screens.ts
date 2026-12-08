@@ -230,6 +230,26 @@ export async function buildLifetimeScreen(
   };
 }
 
+export async function buildInboxNameScreen(
+  env: Env,
+  lang: Language,
+  userId: number,
+  input: Record<string, unknown>,
+): Promise<Screen> {
+  const skipCb = await cb(env, userId, "new_name_skip", input);
+  const cancelCb = await cb(env, userId, "flow_cancel", {});
+  return {
+    title: t(lang, "newTitle"),
+    introHtml: esc(t(lang, "askInboxDisplayName")),
+    sections: [],
+    buttons: [
+      [{ kind: "callback", label: t(lang, "btnSkipName"), data: skipCb }],
+      [{ kind: "callback", label: t(lang, "btnCancel"), data: cancelCb }],
+    ],
+    isRtl: lang === "fa",
+  };
+}
+
 export async function buildCreatedScreen(
   env: Env,
   lang: Language,
@@ -243,6 +263,9 @@ export async function buildCreatedScreen(
     title: t(lang, "createdTitle"),
     introHtml: esc(t(lang, "createdBody")),
     sections: [
+      ...(inbox.display_name
+        ? [{ heading: t(lang, "inboxNameLabel"), bodyHtml: esc(inbox.display_name) }]
+        : []),
       {
         heading: t(lang, "addressLabel"),
         bodyHtml: pre(inbox.address),
@@ -275,43 +298,66 @@ export async function buildInboxListScreen(
   inboxes: InboxRow[],
   page: number,
   hasMore: boolean,
+  options: { searchQuery?: string; searchCount?: number } = {},
 ): Promise<Screen> {
   const rows: ScreenButton[][] = [];
   for (const inbox of inboxes) {
     const remaining = isExpired(inbox.expires_at)
       ? t(lang, "expired")
       : formatDuration(Date.parse(inbox.expires_at) - Date.now(), lang);
+    const identity = inbox.display_name
+      ? `${inbox.display_name.slice(0, 28)} · ${inbox.address}`
+      : inbox.address;
     rows.push([
       {
         kind: "callback",
-        label: `${inbox.address} · ${remaining}`,
+        label: `${identity.slice(0, 44)} · ${remaining}`,
         data: await cb(env, userId, "inbox_open", { id: inbox.id }),
       },
     ]);
   }
   const nav: ScreenButton[] = [];
-  if (page > 0)
+  if (page > 0) {
     nav.push({
       kind: "callback",
       label: t(lang, "btnPrev"),
-      data: await cb(env, userId, "inbox_list", { page: page - 1 }),
+      data: options.searchQuery
+        ? await cb(env, userId, "inbox_search_page", { query: options.searchQuery, page: page - 1 })
+        : await cb(env, userId, "inbox_list", { page: page - 1 }),
     });
-  if (hasMore)
+  }
+  if (hasMore) {
     nav.push({
       kind: "callback",
       label: t(lang, "btnNext"),
-      data: await cb(env, userId, "inbox_list", { page: page + 1 }),
+      data: options.searchQuery
+        ? await cb(env, userId, "inbox_search_page", { query: options.searchQuery, page: page + 1 })
+        : await cb(env, userId, "inbox_list", { page: page + 1 }),
     });
+  }
   if (nav.length) rows.push(nav);
+  const searchCb = await cb(env, userId, "inbox_search", {});
   const newCb = await cb(env, userId, "new", {});
   const homeCb = await cb(env, userId, "home", {});
+  rows.push([{ kind: "callback", label: t(lang, "btnSearchInboxes"), data: searchCb }]);
   rows.push([
     { kind: "callback", label: t(lang, "btnNewInbox"), data: newCb },
     { kind: "callback", label: t(lang, "btnBackHome"), data: homeCb },
   ]);
+  let introHtml: string | undefined;
+  if (options.searchQuery) {
+    introHtml =
+      inboxes.length === 0
+        ? esc(t(lang, "inboxSearchEmpty"))
+        : esc(
+            `${t(lang, "inboxSearchResults")}: ${options.searchQuery} · ${options.searchCount ?? inboxes.length}`,
+          );
+  } else if (inboxes.length === 0) {
+    introHtml = esc(t(lang, "inboxListEmpty"));
+  }
   return {
     title: t(lang, "inboxListTitle"),
-    introHtml: inboxes.length === 0 ? esc(t(lang, "inboxListEmpty")) : undefined,
+    introHtml,
     sections: [],
     buttons: rows,
     isRtl: lang === "fa",
@@ -339,6 +385,9 @@ export async function buildInboxDetailScreen(
   return {
     title: t(lang, "inboxDetailTitle"),
     sections: [
+      ...(inbox.display_name
+        ? [{ heading: t(lang, "inboxNameLabel"), bodyHtml: esc(inbox.display_name) }]
+        : []),
       { heading: t(lang, "addressLabel"), bodyHtml: pre(inbox.address) },
       {
         bodyHtml:

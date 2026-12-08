@@ -101,6 +101,17 @@ function isAdminCallbackKind(kind: string): boolean {
   return kind === "admin" || kind.startsWith("admin_");
 }
 
+async function withDashboardClose(ctx: Ctx, actor: Actor, screen: Screen): Promise<Screen> {
+  const closeData = await registerCallback(ctx.env, actor.user.telegram_id, "dashboard_close", {});
+  return {
+    ...screen,
+    buttons: [
+      ...screen.buttons,
+      [{ kind: "callback", label: t(actor.lang, "btnCloseDashboard"), data: closeData }],
+    ],
+  };
+}
+
 function langOf(user: UserRow): Language {
   return user.language === "en" ? "en" : "fa";
 }
@@ -183,11 +194,12 @@ async function showDashboard(
   actor: Actor,
   screen: Screen,
 ): Promise<SentDashboard> {
+  const renderedScreen = await withDashboardClose(ctx, actor, screen);
   const state = await getUiState(ctx.env, actor.user.telegram_id);
   if (state?.message_id) {
     const kind = (state.message_kind === "std" ? "std" : "rich") as DashboardKind;
     try {
-      const edited = await editScreen(ctx.api, chatId, state.message_id, kind, screen);
+      const edited = await editScreen(ctx.api, chatId, state.message_id, kind, renderedScreen);
       if (edited) {
         await setDashboardMessage(ctx.env, actor.user.telegram_id, edited.messageId, edited.kind);
         return edited;
@@ -199,7 +211,7 @@ async function showDashboard(
       });
     }
   }
-  const sent = await sendScreen(ctx.api, chatId, screen);
+  const sent = await sendScreen(ctx.api, chatId, renderedScreen);
   await setDashboardMessage(ctx.env, actor.user.telegram_id, sent.messageId, sent.kind);
   return sent;
 }
@@ -464,7 +476,7 @@ async function handleCommand(ctx: Ctx, actor: Actor, chatId: number, text: strin
         t(lang, "searchTitle"),
         t(lang, "askSearchQuery"),
       );
-      await sendScreen(ctx.api, chatId, screen);
+      await showDashboard(ctx, chatId, actor, screen);
       return;
     }
     case "/settings": {
@@ -533,7 +545,7 @@ async function handleCommand(ctx: Ctx, actor: Actor, chatId: number, text: strin
           t(lang, "btnAddUser"),
           t(lang, "askAddUserId"),
         );
-        await sendScreen(ctx.api, chatId, screen);
+        await showDashboard(ctx, chatId, actor, screen);
         return;
       }
       await addUserById(ctx, actor, chatId, id);
@@ -551,7 +563,7 @@ async function handleCommand(ctx: Ctx, actor: Actor, chatId: number, text: strin
           t(lang, "adminUsersTitle"),
           t(lang, "adminSearchUserHint"),
         );
-        await sendScreen(ctx.api, chatId, screen);
+        await showDashboard(ctx, chatId, actor, screen);
         return;
       }
       await showDashboard(ctx, chatId, actor, await adminUserDetailScreen(ctx, actor, id));
@@ -591,6 +603,36 @@ async function inboxListScreen(ctx: Ctx, actor: Actor, page: number): Promise<Sc
     inboxes.slice(0, PAGE_SIZE),
     page,
     hasMore,
+  );
+}
+
+async function inboxSearchResultsScreen(
+  ctx: Ctx,
+  actor: Actor,
+  query: string,
+  page: number,
+): Promise<Screen> {
+  const inboxes = await listOwnedInboxes(ctx.env, actor.user.telegram_id, {
+    limit: 500,
+    offset: 0,
+  });
+  const normalized = query.toLocaleLowerCase();
+  const matches = inboxes.filter(
+    (inbox) =>
+      (inbox.display_name ?? "").toLocaleLowerCase().includes(normalized) ||
+      inbox.address.toLocaleLowerCase().includes(normalized),
+  );
+  const offset = page * PAGE_SIZE;
+  const pageRows = matches.slice(offset, offset + PAGE_SIZE + 1);
+  const hasMore = pageRows.length > PAGE_SIZE;
+  return Screens.buildInboxListScreen(
+    ctx.env,
+    actor.lang,
+    actor.user.telegram_id,
+    pageRows.slice(0, PAGE_SIZE),
+    page,
+    hasMore,
+    { searchQuery: query, searchCount: matches.length },
   );
 }
 
@@ -691,6 +733,57 @@ async function addUserById(
   await showDashboard(ctx, chatId, actor, await adminUserDetailScreen(ctx, actor, targetId));
 }
 
+async function createInboxScreen(
+  ctx: Ctx,
+  actor: Actor,
+  flow: Record<string, unknown>,
+  displayName: string | null,
+): Promise<Screen> {
+  const domain = payloadStr(flow, "domain");
+  const lifetime = payloadNum(flow, "lifetime");
+  const mode = payloadStr(flow, "mode") ?? "random";
+  const localPart = payloadStr(flow, "name");
+  if (!domain || lifetime === null) throw Errors.invalidRequest("missing inbox parameters");
+
+  await assertRateLimit(ctx.env, actor.user.telegram_id, "create_inbox");
+  try {
+    const { inbox } = await createInboxForUser(ctx.env, ctx.settings, actor.user.telegram_id, {
+      localPart: mode === "custom" ? (localPart ?? undefined) : undefined,
+      displayName,
+      domainName: domain,
+      lifetimeSeconds: lifetime,
+    });
+    await clearFlow(ctx, actor.user.telegram_id);
+    return Screens.buildCreatedScreen(ctx.env, actor.lang, actor.user.telegram_id, inbox);
+  } catch (err) {
+    if (err instanceof AppError && err.code === "NAME_TAKEN") {
+      const alternatives =
+        (err.details as { alternatives?: string[] } | undefined)?.alternatives ?? [];
+      const rows: Screen["buttons"] = [];
+      for (const alternative of alternatives) {
+        const data = await registerCallback(ctx.env, actor.user.telegram_id, "new_lifetime", {
+          mode: "custom",
+          name: alternative,
+          domain,
+          lifetime,
+          displayName: displayName ?? "",
+        });
+        rows.push([{ kind: "callback", label: `${alternative}@${domain}`, data }]);
+      }
+      const customCb = await registerCallback(ctx.env, actor.user.telegram_id, "new_custom", {});
+      rows.push([{ kind: "callback", label: t(actor.lang, "btnCustom"), data: customCb }]);
+      return {
+        title: t(actor.lang, "nameTaken"),
+        introHtml: t(actor.lang, "nameTakenSuggest"),
+        sections: [],
+        buttons: rows,
+        isRtl: actor.lang === "fa",
+      };
+    }
+    throw err;
+  }
+}
+
 async function handleFlowText(
   ctx: Ctx,
   actor: Actor,
@@ -715,7 +808,7 @@ async function handleFlowText(
         t(lang, "newTitle"),
         `${t(lang, "invalidName")} ${t(lang, "customNameHint")}`,
       );
-      await sendScreen(ctx.api, chatId, screen);
+      await showDashboard(ctx, chatId, actor, screen);
       return true;
     }
     const domains = await listActiveDomains(ctx.env);
@@ -732,9 +825,39 @@ async function handleFlowText(
     return true;
   }
 
+  if (state.flow === "create_display_name" && state.step === "ask_name") {
+    const displayName = text.trim();
+    if (Array.from(displayName).length > 48 || /[\u0000-\u001f\u007f]/.test(displayName)) {
+      const screen = await Screens.buildInboxNameScreen(
+        ctx.env,
+        lang,
+        actor.user.telegram_id,
+        state.data,
+      );
+      screen.introHtml = `${t(lang, "inboxNameTooLong")}<br>${t(lang, "askInboxDisplayName")}`;
+      await showDashboard(ctx, chatId, actor, screen);
+      return true;
+    }
+    try {
+      const screen = await createInboxScreen(ctx, actor, state.data, displayName || null);
+      await showDashboard(ctx, chatId, actor, screen);
+    } catch (err) {
+      const screen = await Screens.buildInboxNameScreen(
+        ctx.env,
+        lang,
+        actor.user.telegram_id,
+        state.data,
+      );
+      screen.introHtml = `${errorScreenText(lang, err)}<br>${t(lang, "askInboxDisplayName")}`;
+      await showDashboard(ctx, chatId, actor, screen);
+    }
+    return true;
+  }
+
   if (state.flow === "search" && state.step === "ask_query") {
     await clearFlow(ctx, actor.user.telegram_id);
     if (text.length < 2) {
+      await setFlow(ctx, actor.user.telegram_id, "search", "ask_query", {});
       const screen = await Screens.buildAskScreen(
         ctx.env,
         lang,
@@ -742,12 +865,13 @@ async function handleFlowText(
         t(lang, "searchTitle"),
         t(lang, "searchTooShort"),
       );
-      await sendScreen(ctx.api, chatId, screen);
+      await showDashboard(ctx, chatId, actor, screen);
       return true;
     }
     try {
       await assertRateLimit(ctx.env, actor.user.telegram_id, "search");
     } catch {
+      await setFlow(ctx, actor.user.telegram_id, "search", "ask_query", {});
       const screen = await Screens.buildAskScreen(
         ctx.env,
         lang,
@@ -755,11 +879,43 @@ async function handleFlowText(
         t(lang, "searchTitle"),
         t(lang, "errorRateLimited"),
       );
-      await sendScreen(ctx.api, chatId, screen);
+      await showDashboard(ctx, chatId, actor, screen);
       return true;
     }
     const screen = await searchResultsScreen(ctx, actor, text);
     await showDashboard(ctx, chatId, actor, screen);
+    return true;
+  }
+
+  if (state.flow === "inbox_search" && state.step === "ask_query") {
+    await clearFlow(ctx, actor.user.telegram_id);
+    if (text.length < 2) {
+      await setFlow(ctx, actor.user.telegram_id, "inbox_search", "ask_query", {});
+      const screen = await Screens.buildAskScreen(
+        ctx.env,
+        lang,
+        actor.user.telegram_id,
+        t(lang, "inboxListTitle"),
+        t(lang, "searchTooShort"),
+      );
+      await showDashboard(ctx, chatId, actor, screen);
+      return true;
+    }
+    try {
+      await assertRateLimit(ctx.env, actor.user.telegram_id, "search");
+    } catch {
+      await setFlow(ctx, actor.user.telegram_id, "inbox_search", "ask_query", {});
+      const screen = await Screens.buildAskScreen(
+        ctx.env,
+        lang,
+        actor.user.telegram_id,
+        t(lang, "inboxListTitle"),
+        t(lang, "errorRateLimited"),
+      );
+      await showDashboard(ctx, chatId, actor, screen);
+      return true;
+    }
+    await showDashboard(ctx, chatId, actor, await inboxSearchResultsScreen(ctx, actor, text, 0));
     return true;
   }
 
@@ -768,6 +924,7 @@ async function handleFlowText(
     const id = parseTelegramId(text);
     await clearFlow(ctx, actor.user.telegram_id);
     if (id === null) {
+      await setFlow(ctx, actor.user.telegram_id, "admin_add_user", "ask_id", {});
       const screen = await Screens.buildAskScreen(
         ctx.env,
         lang,
@@ -775,7 +932,7 @@ async function handleFlowText(
         t(lang, "btnAddUser"),
         t(lang, "invalidUserId"),
       );
-      await sendScreen(ctx.api, chatId, screen);
+      await showDashboard(ctx, chatId, actor, screen);
       return true;
     }
     await addUserById(ctx, actor, chatId, id);
@@ -806,6 +963,7 @@ async function handleFlowText(
     const domain = text.toLowerCase();
     await clearFlow(ctx, actor.user.telegram_id);
     if (!isValidDomain(domain)) {
+      await setFlow(ctx, actor.user.telegram_id, "admin_add_domain", "ask_domain", {});
       const screen = await Screens.buildAskScreen(
         ctx.env,
         lang,
@@ -813,7 +971,7 @@ async function handleFlowText(
         t(lang, "domainsTitle"),
         t(lang, "invalidDomain"),
       );
-      await sendScreen(ctx.api, chatId, screen);
+      await showDashboard(ctx, chatId, actor, screen);
       return true;
     }
     const existing = await findDomainByName(ctx.env, domain);
@@ -989,11 +1147,27 @@ async function handleCallback(ctx: Ctx, query: Record<string, unknown>): Promise
     await answer(t(actor.lang, "errorForbidden"), true);
     return;
   }
-  if (gateOf(actor) !== "ok" && row.kind !== "set_lang") {
+  if (gateOf(actor) !== "ok" && row.kind !== "set_lang" && row.kind !== "dashboard_close") {
     await answer(t(actor.lang, "notAuthorized"), true);
     if (chatId !== undefined) {
       await showDashboard(ctx, chatId, actor, await gateScreen(ctx, actor));
     }
+    return;
+  }
+
+  if (row.kind === "dashboard_close") {
+    if (chatId === undefined || messageId === undefined || chatId !== actor.user.telegram_id) {
+      await answer(t(actor.lang, "errorForbidden"), true);
+      return;
+    }
+    const deleted = await ctx.api.deleteMessage(chatId, messageId);
+    if (!deleted) {
+      await answer(t(actor.lang, "dashboardCloseFailed"), true);
+      return;
+    }
+    await clearUiState(ctx.env, actor.user.telegram_id);
+    await deleteCallback(ctx.env, callbackId).catch(() => undefined);
+    await answer(t(actor.lang, "dashboardClosed"));
     return;
   }
 
@@ -1011,14 +1185,15 @@ async function handleCallback(ctx: Ctx, query: Record<string, unknown>): Promise
   }
 
   if (chatId !== undefined && messageId !== undefined) {
+    const renderedScreen = await withDashboardClose(ctx, actor, outcome.screen);
     const state = await getUiState(ctx.env, actor.user.telegram_id);
     const isDashboard = state?.message_id === messageId;
-    const edited = await editMessageInPlace(ctx, chatId, messageId, outcome.screen);
+    const edited = await editMessageInPlace(ctx, chatId, messageId, renderedScreen);
     if (edited && isDashboard) {
       await setDashboardMessage(ctx.env, actor.user.telegram_id, edited.messageId, edited.kind);
     } else if (!edited) {
       // Message gone or uneditable: send a replacement and track it.
-      const sent = await sendScreen(ctx.api, chatId, outcome.screen);
+      const sent = await sendScreen(ctx.api, chatId, renderedScreen);
       await setDashboardMessage(ctx.env, actor.user.telegram_id, sent.messageId, sent.kind);
     }
   } else if (chatId !== undefined) {
@@ -1115,51 +1290,45 @@ async function dispatchCallback(
       const domain = payloadStr(payload, "domain");
       const lifetime = payloadNum(payload, "lifetime");
       const mode = payloadStr(payload, "mode") ?? "random";
-      const name = payloadStr(payload, "name");
+      const localPart = payloadStr(payload, "name");
       if (!domain || lifetime === null) throw Errors.invalidRequest("missing domain/lifetime");
-      await assertRateLimit(ctx.env, userId, "create_inbox");
-      try {
-        const { inbox } = await createInboxForUser(ctx.env, ctx.settings, userId, {
-          localPart: mode === "custom" ? (name ?? undefined) : undefined,
-          domainName: domain,
-          lifetimeSeconds: lifetime,
-        });
-        await clearFlow(ctx, userId);
-        return { screen: await Screens.buildCreatedScreen(ctx.env, lang, userId, inbox) };
-      } catch (err) {
-        if (err instanceof AppError && err.code === "NAME_TAKEN") {
-          const alternatives =
-            (err.details as { alternatives?: string[] } | undefined)?.alternatives ?? [];
-          const rows: Screen["buttons"] = [];
-          for (const alt of alternatives) {
-            const data = await registerCallback(ctx.env, userId, "new_lifetime", {
-              mode: "custom",
-              name: alt,
-              domain,
-              lifetime,
-            });
-            rows.push([{ kind: "callback", label: `${alt}@${domain}`, data }]);
-          }
-          const customCb = await registerCallback(ctx.env, userId, "new_custom", {});
-          rows.push([{ kind: "callback", label: t(lang, "btnCustom"), data: customCb }]);
-          return {
-            screen: {
-              title: t(lang, "nameTaken"),
-              introHtml: `${t(lang, "nameTakenSuggest")}`,
-              sections: [],
-              buttons: rows,
-              isRtl: lang === "fa",
-            },
-            answer: t(lang, "nameTaken"),
-            alert: true,
-          };
-        }
-        throw err;
+      const preservedName = payloadStr(payload, "displayName");
+      if (preservedName !== null) {
+        return { screen: await createInboxScreen(ctx, actor, payload, preservedName || null) };
       }
+      const flow = {
+        mode,
+        ...(localPart ? { name: localPart } : {}),
+        domain,
+        lifetime,
+      };
+      await setFlow(ctx, userId, "create_display_name", "ask_name", flow);
+      return { screen: await Screens.buildInboxNameScreen(ctx.env, lang, userId, flow) };
+    }
+    case "new_name_skip": {
+      return { screen: await createInboxScreen(ctx, actor, payload, null) };
     }
     case "inbox_list": {
       const page = payloadNum(payload, "page") ?? 0;
       return { screen: await inboxListScreen(ctx, actor, Math.max(0, page)) };
+    }
+    case "inbox_search": {
+      await setFlow(ctx, userId, "inbox_search", "ask_query", {});
+      return {
+        screen: await Screens.buildAskScreen(
+          ctx.env,
+          lang,
+          userId,
+          t(lang, "inboxListTitle"),
+          t(lang, "askInboxSearchQuery"),
+        ),
+      };
+    }
+    case "inbox_search_page": {
+      const query = payloadStr(payload, "query");
+      const page = payloadNum(payload, "page") ?? 0;
+      if (!query) throw Errors.invalidRequest("missing inbox search query");
+      return { screen: await inboxSearchResultsScreen(ctx, actor, query, Math.max(0, page)) };
     }
     case "inbox_open": {
       const id = payloadStr(payload, "id");
