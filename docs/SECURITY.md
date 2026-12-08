@@ -1,100 +1,75 @@
-# SECURITY.md — TempMail-CFW
+# Security — TempMail-CFW
 
-## Threat model (summary)
+## Threat model
+The service processes untrusted inbound email and private Telegram identity data. Main risks: cross-user access, admin escalation, forged/replayed webhooks, callback replay, unsafe HTML, MIME resource exhaustion, attachment abuse, duplicate/lost notifications, leaked credentials and data remaining after expiry.
 
-TempMail-CFW handles untrusted email content and issues short-lived access tokens.  
-Primary risks: unauthorized inbox access, XSS via HTML email, token leakage, brute-force on admin login, abuse of creation endpoints, data left after expiration, and accidental exposure of R2 objects.
+## Trust boundaries
+1. External sender: untrusted email, headers, MIME and attachments.
+2. Telegram webhook: trusted only after secret-header validation.
+3. Telegram user: identity comes from update fields; authorization still depends on D1 status and ownership.
+4. Administrator: only configured TELEGRAM_ADMIN_ID.
+5. Cloudflare runtime: Worker, D1 and Email Routing.
+6. GitHub Actions: trusted deployment path holding credentials.
 
-## Security boundaries
+## Telegram security
+- Configure webhook with high-entropy secret_token.
+- Verify X-Telegram-Bot-Api-Secret-Token; reject missing/incorrect values.
+- Store bot token and webhook secret only as Worker secrets.
+- Use update_id deduplication.
+- Treat callback data as attacker-controlled.
+- Check actor, role, ownership, current status and expiry on every callback.
+- Admin ID must match configured secret exactly.
+- Never add a user-facing admin promotion command.
+- Restrict initial operation to private chats.
+- Validate text, local parts, domains, TTL and search inputs.
 
-1. **Public / anonymous** — health, username check, inbox creation (rate-limited)
-2. **Inbox owner** — Bearer token scoped to one inbox
-3. **Administrator** — server-side session after password login
+## Inbox ownership
+- Telegram user ID is canonical actor identity.
+- Every inbox/message/attachment query must enforce ownership.
+- Hidden buttons never replace authorization.
+- Disabled users cannot create/read or receive notifications.
+- Expired inboxes are inaccessible immediately, before Cron cleanup.
+- Custom addresses are globally unique.
+- Generate random local parts with a cryptographically secure source.
 
-These boundaries must not be mixed. An inbox token never grants admin rights. An admin session is separate from inbox tokens.
-
-## Credentials
-
-### Inbox tokens
-
-- Cryptographically random, sufficient length
-- Returned **once** at creation
-- Only a secure hash stored (SHA-256 or stronger)
-- Compared in constant time
-- Never logged, never placed in URLs
-
-### Admin password
-
-- Stored only as Cloudflare Secret (`PANEL_PASSWORD` or successor)
-- Not hard-coded
-- Verified with a password-hashing approach appropriate for Workers (not fast unsalted SHA-256 for passwords)
-- No public registration; single-admin model initially
-
-### Sessions
-
-- Unpredictable session identifiers
-- Prefer storing a hash of the session secret
-- Cookie: `HttpOnly`, `Secure`, `SameSite=Strict` (or `Lax` only if strictly required), `__Host-` prefix when possible
-- Server-side expiration and logout invalidation
-- CSRF protection for cookie-authenticated state-changing requests
-
-## Email content is untrusted
-
-- Parse with size bounds; reject oversized streams early
-- HTML is sanitized before any privileged use
-- Preview in sandboxed iframe (`sandbox` without unnecessary allow-* flags)
-- Disable scripts, forms, and dangerous URL schemes
-- Remote images controlled or blocked by default
-- Filenames and MIME types from senders are not trusted for security decisions
+## Email and MIME safety
+- Treat all sender-controlled fields as untrusted.
+- Bound raw size, parser memory and processing time.
+- Sanitize HTML; never execute scripts, forms, remote content or unsafe URL schemes.
+- Prefer plain text in Telegram.
+- Never embed untrusted email HTML as trusted Rich Message markup.
+- Normalize filenames; never use them as paths.
+- Verify MIME/bytes as well as filename extension.
+- Suspicious executables get a warning and are never executed.
+- OTP extraction is heuristic, not proof of authenticity.
 
 ## Attachments
+- Enforce per-file, per-message and global pending-BLOB quotas before storing bytes.
+- Proposed starting limits: 512 KiB per file, 768 KiB per email, 20 MiB pending BLOBs.
+- Proposed TTL: 24 hours; retry limit: 5.
+- Keep BLOBs only while upload is pending/retryable.
+- After upload, store file_id and delete raw bytes.
+- No public file URLs. Manual resend uses file_id when available.
 
-- Stored in private R2
-- Random object keys
-- Downloads only through authenticated handlers
-- Per-file and per-inbox size quotas
-- Content-Type served carefully; prefer download disposition for untrusted types
-
-## Injection & data integrity
-
-- Parameterized queries / bound statements for D1
-- Strict validation of usernames (`[a-zA-Z0-9_-]`, length limits)
-- Unique constraints prevent silent inbox takeover
-- Duplicate message detection (Message-ID) where practical
+## Database and state
+- Use prepared D1 statements and database constraints.
+- Make inbox creation/message persistence atomic where possible.
+- Use outbox leases.
+- Make cleanup bounded and idempotent.
+- Validate JSON state loaded from D1.
+- Never store credentials in settings.
+- Never rewrite applied migrations.
 
 ## Abuse controls
+Rate-limit onboarding, inbox creation, refresh/search and admin operations. Apply per-user quotas, bound result counts, respect Telegram retry_after and use bounded backoff. Do not retry permanent errors indefinitely.
 
-- Login rate limiting by IP (KV)
-- Creation / read rate limits as configured
-- Inbox and message quotas
-- Early reject of invalid recipients
+## Logging and privacy
+Never log bot token, webhook secret, Cloudflare token, full email bodies, raw MIME, attachment bytes or sensitive callback state. Log safe request/update IDs, internal record IDs, status codes, durations and error categories only.
 
-## Logging & secrets
+## Deployment security
+GitHub Actions secrets: CLOUDFLARE_API_TOKEN, TELEGRAM_BOT_TOKEN, TELEGRAM_ADMIN_ID, TELEGRAM_WEBHOOK_SECRET.
 
-- Never log tokens, passwords, full email bodies, or raw MIME by default
-- Request IDs for correlation
-- Secrets only via Cloudflare Secrets / encrypted env — never committed
+The existing Cloudflare account ID remains in wrangler.toml. Scope the API Token to the relevant account and minimum Workers Script/secret and D1 migration permissions. Never use a Global API Key. Production deploy runs only from main.
 
-## CORS
-
-- Explicit allowlist for browser origins that need credentialed access
-- Default deny for unexpected origins on credentialed routes
-
-## Cleanup & retention
-
-- Expired inboxes and their R2 objects must be removed
-- Failed cleanup must be retryable (idempotent jobs)
-- See `docs/DATA-RETENTION.md`
-
-## What we do not do
-
-- Public R2 buckets or permanent public attachment URLs
-- Outbound open relay
-- Storing plaintext inbox tokens
-- Trusting client-supplied HTML without sanitization
-- Shipping with a default known admin password
-
-## Review expectations
-
-Security-sensitive changes (auth, token handling, HTML sanitization, R2 access, CORS, rate limits) require focused review and tests.  
-Ponytail-style review should examine callers outside the diff when shared security helpers change.
+## Incident response
+If a credential is exposed: rotate it at source, update its GitHub Actions secret, run a controlled deployment to synchronize the Worker secret, review Actions/Cloudflare activity, and never paste the compromised value into a commit or issue.
