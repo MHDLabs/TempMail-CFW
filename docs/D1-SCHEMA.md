@@ -1,7 +1,7 @@
 # D1 schema — implemented model (migrations 0001–0003)
 
 ## Status
-Implemented by `migrations/0003_telegram.sql` (additive, backward-compatible; 0001/0002 untouched). Verified by `tests/migration.test.ts` against a disposable in-memory database. Remote application is pending the deploy workflow; the schema below is what the code expects.
+Implemented by `migrations/0003_telegram.sql` (additive, backward-compatible; historical migration files remain unchanged). Verified by `tests/migration.test.ts` against a disposable in-memory database and applied to production D1 by GitHub Actions run [#22](https://github.com/MHDLabs/TempMail-CFW/actions/runs/48145936196). Production already contained every column introduced by 0002, although Wrangler's migration ledger did not record that migration; the workflow verified those columns and reconciled the ledger before applying 0003. The schema below is the production schema expected by the current Worker.
 
 Never edit a migration that may have been applied. Add new, forward-only migration files.
 
@@ -91,6 +91,6 @@ Never edit a migration that may have been applied. Add new, forward-only migrati
 2. Keep migration history immutable; never edit 0001/0002/0003.
 3. Prefer additive changes and retryable backfills.
 4. Test migrations on a disposable database first (`tests/migration.test.ts`).
-5. Production migrations run automatically in GitHub Actions before Worker deployment.
+5. Production migrations run automatically in GitHub Actions before Worker deployment. For this existing database, the workflow first verifies the complete 0002 column set and records 0002 as satisfied only when every expected column is already present; it never edits or replays the historical migration.
 6. Destructive/data-transforming migrations require owner approval and a backup/rollback plan.
 7. Legacy columns (`html_r2_key`, `raw_r2_key`, `r2_key`, `token_hash`, `sessions`) are retained for compatibility; their presence does not authorize new R2/session use.
