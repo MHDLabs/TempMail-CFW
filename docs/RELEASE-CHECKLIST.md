@@ -1,41 +1,48 @@
-# Release checklist — TempMail-CFW
+# Production release checklist
 
-Use before the first controlled production deploy.  
-Do **not** merge or deploy until the owner explicitly approves.
+## Repository and code
+- [ ] Roadmap acceptance criteria are met.
+- [ ] npm run typecheck, npm test and npm run format:check pass.
+- [ ] Worker dry-run/build succeeds.
+- [ ] Legacy web build is removed from CI only after SPA removal.
+- [ ] No secrets/local environment files are committed.
+- [ ] Documentation matches implementation.
 
-## Pre-merge
+## D1 and data
+- [ ] Production schema and migration history inspected.
+- [ ] New migrations are forward-only; no historical migration edited.
+- [ ] Migration order is compatible with deployed code.
+- [ ] Ownership, expiry, deduplication and cleanup tests pass.
+- [ ] Backup/rollback plan exists for destructive migrations.
 
-- [ ] CI green on `feat/tempmail-cfw-rebuild`
-- [ ] Review `docs/SECURITY-AUDIT.md` residual risks
-- [ ] Confirm legacy API clients still match `docs/API-COMPATIBILITY.md`
-- [ ] `npm test` and `npm run typecheck` pass locally (optional if CI trusted)
-- [ ] `cd web && npm run build` succeeds if shipping the panel
+## Telegram
+- [ ] Webhook secret verification and update deduplication tested.
+- [ ] Admin ID fixed by Worker secret.
+- [ ] User/admin dashboards are separate.
+- [ ] Rich Message fallback works.
+- [ ] Persian RTL and English localization verified.
+- [ ] Callback authorization tested.
+- [ ] No real-user tests without owner approval.
 
-## Cloudflare setup
+## Email and attachments
+- [ ] Email Routing points to Worker email.
+- [ ] MIME parsing bounded; transient D1 errors handled correctly.
+- [ ] Attachment limits enforced before BLOB storage.
+- [ ] Successful Telegram uploads delete raw BLOBs.
+- [ ] Retry exhaustion and TTL cleanup work.
+- [ ] No R2 or outbound SMTP dependency remains.
 
-- [ ] Create D1 database; put `database_id` in `wrangler.toml`
-- [ ] Create R2 bucket; bind as `R2`
-- [ ] Create KV namespace; bind as `KV`
-- [ ] Set `EMAIL_DOMAINS` (comma-separated, first is default)
-- [ ] `wrangler secret put PANEL_PASSWORD` (long random value)
-- [ ] Optional: `WEBHOOK_URL`, `WEBHOOK_SECRET`
-- [ ] `wrangler d1 migrations apply <database_name>`
-- [ ] Enable Email Routing → Worker for the domain
-- [ ] Confirm cron trigger `*/15 * * * *` for cleanup
-- [ ] After `npm run web:build`, enable `[assets]` → `./web/dist` if serving the SPA from the Worker
+## GitHub Actions and Cloudflare
+- [ ] CLOUDFLARE_API_TOKEN secret exists and is narrowly scoped.
+- [ ] TELEGRAM_BOT_TOKEN, TELEGRAM_ADMIN_ID and TELEGRAM_WEBHOOK_SECRET exist.
+- [ ] Account ID remains in wrangler.toml; no account-ID secret required.
+- [ ] Workflow targets existing Worker email.
+- [ ] D1 migrations run before Worker deployment.
+- [ ] Deployments serialized; latest main deployment succeeded.
 
-## Post-deploy smoke
-
-- [ ] `GET /health` → `ready: true`
-- [ ] `POST /email` creates inbox; token shown once
-- [ ] Send a real message; appears in `GET /email/:name` with Bearer token
-- [ ] Admin login + session cookie on HTTPS
-- [ ] Delete inbox; R2 objects gone after purge
-- [ ] Wait for or trigger cleanup on an expired inbox
-
-## Explicitly out of scope for v0.1
-
-- Multi-admin RBAC / public signup
-- Outbound SMTP
-- Public R2 URLs
-- Automated merge to `main` without owner approval
+## Evidence
+- [ ] Workflow URL and commit SHA recorded.
+- [ ] Wrangler accepted Worker deployment.
+- [ ] Webhook configuration verified only with owner approval.
+- [ ] Real inbound mail/Telegram test performed only with owner approval.
+- [ ] Unverified behavior explicitly listed.
