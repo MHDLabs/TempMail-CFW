@@ -50,13 +50,6 @@ jobs:
       - name: Format check
         run: npm run format:check
 
-      - name: Build legacy web assets when present
-        if: ${{ hashFiles('web/package.json') != '' }}
-        working-directory: web
-        run: |
-          npm ci --legacy-peer-deps
-          npm run build
-
       - name: Worker dry-run
         run: npx wrangler deploy --dry-run
 
