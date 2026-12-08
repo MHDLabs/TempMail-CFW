@@ -16,6 +16,20 @@ Current commands:
 
 The web/ workspace still exists in the legacy repository. Remove its checks only when the SPA is intentionally removed. Never commit .dev.vars, .env, tokens or local database state.
 
+## Current baseline blockers (2026-12-08)
+
+The latest observed GitHub Actions CI run failed before tests because the existing main branch does not typecheck:
+
+- src/services/inboxService.ts:84 — returned CreateInboxResult is missing required local_part.
+- tests/inboxService.test.ts:55 — imports extractBearer, which is not exported by inboxService.
+- tests/inboxService.test.ts:66 — supplies maxAttachmentSizeBytes, which is not part of AppConfig.
+
+The same install reported 14 npm audit findings (3 moderate, 9 high, 2 critical). Review these findings; do not run npm audit fix --force blindly.
+
+CI run: https://github.com/MHDLabs/TempMail-CFW/actions/runs/48129381010
+
+The production deploy workflow runs typecheck first, so runtime deployments remain blocked until the baseline type errors are fixed. This is a Phase 0/Muse task, not a documentation-only fix.
+
 ## Suggested module boundaries
 - domain/: pure domain rules and validation
 - repositories/: D1 persistence
