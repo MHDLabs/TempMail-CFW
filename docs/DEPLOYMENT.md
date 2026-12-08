@@ -32,7 +32,7 @@ Sequence:
 3. Run typecheck, tests and format check.
 4. Build legacy web assets only while web/ exists.
 5. Apply pending D1 migrations remotely.
-6. Synchronize Telegram runtime secrets from Actions to Worker secrets.
+6. Only for workflow_dispatch, synchronize Telegram secrets to the existing Worker. Normal code pushes reuse the already-provisioned Worker secrets.
 7. Deploy with Wrangler using Worker name email.
 
 Any failed check, migration or secret synchronization stops deployment.
