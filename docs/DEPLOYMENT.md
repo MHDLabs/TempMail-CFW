@@ -38,9 +38,9 @@ Sequence:
 Any failed check, migration or secret synchronization stops deployment.
 
 ## Worker secrets
-The workflow synchronizes TELEGRAM_BOT_TOKEN, TELEGRAM_ADMIN_ID and TELEGRAM_WEBHOOK_SECRET. Application code reads them from Worker environment. Never put them in [vars], commit them or print them.
+The workflow validates that all three Telegram Actions secrets exist on every run. It synchronizes them to Worker secrets only when started manually with workflow_dispatch. Normal code pushes do not rewrite secrets.
 
-Changing a GitHub secret alone does not immediately update the Worker; the next successful deploy syncs it. Use workflow_dispatch for an intentional secret rotation without code changes.
+The current lockfile pins Wrangler v3.114.17, so the workflow uses the compatible secret put command during manual setup/rotation. Each secret put creates and immediately deploys a Worker version. The one-time setup/rotation run therefore updates the existing code with the new secrets before the final deploy step. Changing a GitHub secret alone does not update the Worker; run workflow_dispatch after setting or rotating a secret.
 
 ## Account ID and Worker name
 Keep the existing account ID and name = email in wrangler.toml. Only CLOUDFLARE_API_TOKEN is needed as Cloudflare authentication secret in GitHub Actions; Wrangler reads account ID from project config.
