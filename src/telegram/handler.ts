@@ -1,4 +1,4 @@
-import { isAdmin as checkIsAdmin } from "../config";
+import { parseAdminId } from "../config";
 import { t, tf, type Language } from "../i18n/index";
 import {
   addDomain,
@@ -96,6 +96,10 @@ interface Ctx extends HandlerDeps {
 
 const FLOW_TTL_MS = 30 * 60 * 1000;
 const PAGE_SIZE = 8;
+
+function isAdminCallbackKind(kind: string): boolean {
+  return kind === "admin" || kind.startsWith("admin_");
+}
 
 function langOf(user: UserRow): Language {
   return user.language === "en" ? "en" : "fa";
@@ -302,9 +306,7 @@ export async function handleTelegramUpdate(deps: HandlerDeps, update: unknown): 
   const updateId = u["update_id"];
   if (typeof updateId !== "number" || !Number.isInteger(updateId)) return;
   const settings = await loadSettings(env);
-  const adminIdRaw = env.TELEGRAM_ADMIN_ID;
-  const adminId =
-    adminIdRaw && /^[0-9]+$/.test(adminIdRaw.trim()) ? Number(adminIdRaw.trim()) : null;
+  const adminId = parseAdminId(env);
   const ctx: Ctx = { env, api, settings, adminId };
 
   // Idempotency first: a retried webhook delivery must not re-run effects.
@@ -983,7 +985,7 @@ async function handleCallback(ctx: Ctx, query: Record<string, unknown>): Promise
     await answer(t(actor.lang, "errorForbidden"), true);
     return;
   }
-  if (row.kind.startsWith("admin_") && !actor.isAdmin) {
+  if (isAdminCallbackKind(row.kind) && !actor.isAdmin) {
     await answer(t(actor.lang, "errorForbidden"), true);
     return;
   }
@@ -1345,7 +1347,7 @@ async function dispatchCallback(
       break;
   }
 
-  if (kind.startsWith("admin_")) {
+  if (isAdminCallbackKind(kind)) {
     return dispatchAdminCallback(ctx, actor, kind, payload);
   }
   throw Errors.notFound("Unknown callback");
