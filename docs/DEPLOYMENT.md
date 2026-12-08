@@ -24,7 +24,7 @@ Do not create CLOUDFLARE_ACCOUNT_ID secret. The existing account ID is already i
 Use an API Token, not the Global API Key. Scope it to the account that owns Worker email. Grant only the permissions required to update the Worker script/secrets and apply D1 migrations. This generally means Workers Scripts edit and D1 edit permissions scoped to the correct account/database. Do not grant unrelated account-wide permissions.
 
 ## Automatic deployment
-The workflow runs on pushes to main when runtime paths change: src/**, migrations/**, package.json, package-lock.json, tsconfig.json, wrangler.toml or the deploy workflow itself. Documentation-only commits do not deploy.
+The workflow runs on pushes to main when runtime paths change: src/**, migrations/**, package.json, package-lock.json, tsconfig.json or wrangler.toml. Changes to the workflow file alone do not trigger deployment; use workflow_dispatch to verify or run a deliberate secret rotation. Documentation-only commits do not deploy.
 
 Sequence:
 1. Checkout main.
