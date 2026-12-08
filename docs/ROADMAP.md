@@ -21,7 +21,9 @@ Tasks:
 - [ ] Preserve Worker name and D1 identity.
 - [ ] Produce removal/migration matrix.
 - [ ] Remove web CI requirements only when SPA is intentionally removed.
-Acceptance: current-vs-target inventory; no guessed resource IDs; no known active caller silently broken; current project still builds.
+- [ ] Resolve existing CI baseline typecheck failures before enabling production deploys: inboxService.ts returns a result missing local_part; inboxService.test.ts imports a missing extractBearer export and supplies an AppConfig field that no longer exists.
+- [ ] Review the current npm audit baseline (14 reported vulnerabilities: 3 moderate, 9 high, 2 critical); prioritize production-impacting issues and do not use blind force upgrades.
+Acceptance: current-vs-target inventory; no guessed resource IDs; no known active caller silently broken; typecheck passes; dependency findings are reviewed.
 
 ## Phase 1 — Core domain and D1
 - [ ] Inspect live/local schema and migration history.
