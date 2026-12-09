@@ -53,31 +53,28 @@ export class TelegramApi {
   ): Promise<T> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
-    let res: Response;
+    let parsed: TgApiResult<T>;
     try {
-      // Native fetch in Cloudflare Workers requires the global execution context.
-      // Calling it as this.fetchImpl(...) binds this to TelegramApi and throws Illegal invocation.
-      res = await this.fetchImpl.call(globalThis, `${BASE}${this.token}/${method}`, {
+      const res = await this.fetchImpl.call(globalThis, `${BASE}${this.token}/${method}`, {
         method: "POST",
         body: body instanceof FormData ? body : JSON.stringify(body),
         headers: body instanceof FormData ? undefined : { "Content-Type": "application/json" },
         signal: controller.signal,
       });
+      try {
+        parsed = (await res.json()) as TgApiResult<T>;
+      } catch {
+        throw new TelegramRetryableError(
+          `telegram unreadable response (${method}, http ${res.status})`,
+        );
+      }
     } catch (err) {
+      if (err instanceof TelegramRetryableError) throw err;
       throw new TelegramRetryableError(
         `telegram network error (${method}): ${err instanceof Error ? err.message : "unknown"}`,
       );
     } finally {
       clearTimeout(timer);
-    }
-
-    let parsed: TgApiResult<T>;
-    try {
-      parsed = (await res.json()) as TgApiResult<T>;
-    } catch {
-      throw new TelegramRetryableError(
-        `telegram unreadable response (${method}, http ${res.status})`,
-      );
     }
 
     if (parsed.ok) return parsed.result;

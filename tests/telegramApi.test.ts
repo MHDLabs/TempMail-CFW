@@ -82,6 +82,20 @@ describe("TelegramApi classification", () => {
     expect((err as TelegramPermanentError).code).toBe(400);
   });
 
+  it("keeps the timeout active while reading the response body", async () => {
+    const fetchImpl = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => ({
+      status: 200,
+      json: async () =>
+        new Promise((_, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+        }),
+    })) as unknown as typeof fetch;
+    const api = new TelegramApi("tok", { fetchImpl, timeoutMs: 5 });
+    await expect(api.sendMessage({ chatId: 1, text: "hi" })).rejects.toBeInstanceOf(
+      TelegramRetryableError,
+    );
+  });
+
   it("classifies network failures as retryable", async () => {
     const fetchImpl = vi.fn(async () => {
       throw new Error("network down");
