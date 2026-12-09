@@ -34,3 +34,11 @@ jobs:
 
       - name: Worker dry-run build
         run: npx wrangler deploy --config wrangler.build.toml --dry-run --outdir dist
+
+      - name: Verify release package assembly
+        run: |
+          bash scripts/package-release.sh dist ci-package
+          sha256sum -c SHA256SUMS
+          unzip -Z1 tempmail-cfw-deployment.zip | grep -Fx 'worker.js'
+          unzip -Z1 tempmail-cfw-deployment.zip | grep -Fx 'wrangler.install.toml'
+          unzip -Z1 tempmail-cfw-deployment.zip | grep -Fx 'migrations/0005_outbox_lease_token.sql'
