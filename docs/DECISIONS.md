@@ -38,6 +38,7 @@ Accepted decisions that implementation must not silently reverse.
 | D-032 | Default inbox lifetime 24 h (86,400 s), max 7 d (604,800 s), min 300 s, 5 active inboxes/user. Mission §9 reference values; override the earlier PRODUCT.md proposals (1 h / 24 h / 3). Display timezone for dates is Asia/Tehran |
 | D-033 | Inbox creation only for configured domains: a D1 domain row, or an env-seed name materialized lazily on first use. Arbitrary domain names never create phantom domains |
 | D-034 | `postal-mime` pinned to >= 4.2.1: versions < 4.2.1 carry CVE-2026-125756 (High, sender spoofing via address-parser truncation) and CVE-2026-124016 (Medium, algorithmic-complexity DoS via nested multipart). The parser handles untrusted inbound mail, so this is a production-security floor, not a cosmetic bump |
+| D-036 | A standalone web panel outside Telegram is a separate post-release phase; do not restore the retired React panel/API without a fresh design and security review |
 
 ## Implemented operational defaults
 The numeric limits in PRODUCT.md are the implemented, admin-editable values (D-032). Env vars in portable `wrangler.toml` seed them; D1 `settings` rows win. `loadSettings` clamps min ≤ default ≤ max defensively.
@@ -53,6 +54,3 @@ Reversing an accepted decision requires an explicit owner decision and an update
 - Portable `wrangler.toml` omits the account ID and D1 database ID so each installation provisions its own resources.
 - `wrangler.production.toml` retains the MHDLabs production Worker/database identity and is used only by the canonical repository's guarded production workflow.
 - `wrangler.build.toml` contains a dummy D1 UUID for dry-run bundling only; it must never be deployed.
-
-
-| D-036 | A standalone web panel outside Telegram is a separate post-release phase; do not restore the retired React panel/API without a fresh design and security review |
