@@ -152,6 +152,18 @@ describe("handleTelegramUpdate — callbacks", () => {
     expect(api.count("editMessageText")).toBe(0);
   });
 
+  it("consumes a callback after its first authorized execution", async () => {
+    const e = env();
+    const api = new FakeTelegramApi();
+    await seedUser(e, 100, "approved");
+    const data = await registerCallback(e, 100, "home", {});
+    await update(e, api, callbackUpdate(1, 100, data));
+    const afterFirst = api.count("editMessageText") + api.count("sendRichMessage");
+    await update(e, api, callbackUpdate(2, 100, data));
+    expect(api.count("editMessageText") + api.count("sendRichMessage")).toBe(afterFirst);
+    expect(api.last("answerCallbackQuery")?.params["showAlert"]).toBe(true);
+  });
+
   it("answers stale/unknown callback data as expired", async () => {
     const e = env();
     const api = new FakeTelegramApi();

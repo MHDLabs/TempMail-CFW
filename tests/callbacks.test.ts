@@ -6,7 +6,7 @@ import {
   parseCallbackData,
   registerCallback,
 } from "../src/telegram/callbacks";
-import { findCallback } from "../src/repositories/stateRepo";
+import { claimUpdate, findCallback } from "../src/repositories/stateRepo";
 import { getDb } from "../src/storage/d1";
 import type { Env } from "../src/types/env";
 import { fakeEnv } from "./helpers/fakeDb";
@@ -16,6 +16,14 @@ function env(): Env {
 }
 
 describe("callback registry", () => {
+  it("distinguishes duplicate updates from D1 failures", async () => {
+    const e = env();
+    expect(await claimUpdate(e, 777)).toBe(true);
+    expect(await claimUpdate(e, 777)).toBe(false);
+    (e.DB as unknown as { failWith: Error | null }).failWith = new Error("D1 unavailable");
+    await expect(claimUpdate(e, 778)).rejects.toThrow("D1 unavailable");
+  });
+
   it("generates 16-char lowercase alphanumeric ids", () => {
     expect(newCallbackId()).toMatch(/^[a-z0-9]{16}$/);
     const ids = new Set(Array.from({ length: 50 }, () => newCallbackId()));

@@ -1171,6 +1171,8 @@ async function handleCallback(ctx: Ctx, query: Record<string, unknown>): Promise
     return;
   }
 
+  await deleteCallback(ctx.env, callbackId);
+
   let outcome: CallbackOutcome;
   try {
     outcome = await dispatchCallback(ctx, actor, row.kind, row.payload);

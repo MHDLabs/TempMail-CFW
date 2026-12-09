@@ -50,12 +50,10 @@ const SIGNATURES: Array<{ prefix: number[]; mime: string }> = [
   { prefix: [0x50, 0x4b, 0x03, 0x04], mime: "application/zip" },
   { prefix: [0x50, 0x4b, 0x05, 0x06], mime: "application/zip" },
   { prefix: [0x50, 0x4b, 0x07, 0x08], mime: "application/zip" },
-  { prefix: [0x52, 0x49, 0x46, 0x46], mime: "audio/x-wav" },
   { prefix: [0x49, 0x44, 0x33], mime: "audio/mpeg" },
   { prefix: [0xff, 0xfb], mime: "audio/mpeg" },
   { prefix: [0x1f, 0x8b], mime: "application/gzip" },
   { prefix: [0x42, 0x4d], mime: "image/bmp" },
-  { prefix: [0x52, 0x49, 0x46, 0x46], mime: "image/webp" },
   { prefix: [0x00, 0x00, 0x01, 0x00], mime: "image/x-icon" },
   { prefix: [0x25, 0x21, 0x50, 0x53], mime: "application/postscript" },
   { prefix: [0x7f, 0x45, 0x4c, 0x46], mime: "application/x-executable" },
@@ -75,6 +73,12 @@ const TEXTY_MIME = new Set([
 
 function sniffMime(content: ArrayBuffer): string | null {
   const bytes = new Uint8Array(content);
+  if (bytes.length >= 12 && bytes[0] === 0x52 && bytes[1] === 0x49 &&
+      bytes[2] === 0x46 && bytes[3] === 0x46) {
+    const tag = String.fromCharCode(bytes[8]!, bytes[9]!, bytes[10]!, bytes[11]!);
+    if (tag === "WEBP") return "image/webp";
+    if (tag === "WAVE") return "audio/x-wav";
+  }
   for (const sig of SIGNATURES) {
     if (bytes.length < sig.prefix.length) continue;
     let ok = true;
@@ -85,12 +89,6 @@ function sniffMime(content: ArrayBuffer): string | null {
       }
     }
     if (ok) return sig.mime;
-  }
-  // RIFF containers: WEBP vs WAV by bytes 8..12.
-  if (bytes.length >= 12 && bytes[0] === 0x52 && bytes[1] === 0x49) {
-    const tag = String.fromCharCode(bytes[8]!, bytes[9]!, bytes[10]!, bytes[11]!);
-    if (tag === "WEBP") return "image/webp";
-    if (tag === "WAVE") return "audio/x-wav";
   }
   return null;
 }

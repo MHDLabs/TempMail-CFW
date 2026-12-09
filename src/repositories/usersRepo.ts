@@ -111,10 +111,18 @@ export async function setUserLanguage(
 
 export async function deleteUser(env: Env, telegramId: number): Promise<void> {
   const db = getDb(env);
-  await db.prepare("DELETE FROM user_limits WHERE telegram_id = ?").bind(telegramId).run();
-  await db.prepare("DELETE FROM ui_state WHERE telegram_id = ?").bind(telegramId).run();
-  await db.prepare("DELETE FROM callbacks WHERE owner_id = ?").bind(telegramId).run();
-  await db.prepare("DELETE FROM users WHERE telegram_id = ?").bind(telegramId).run();
+  const inboxIds = "SELECT id FROM inboxes WHERE user_id = ?";
+  const messageIds = "SELECT id FROM messages WHERE inbox_id IN (" + inboxIds + ")";
+  await db.batch([
+    db.prepare("DELETE FROM notification_outbox WHERE chat_id = ? OR inbox_id IN (" + inboxIds + ")").bind(telegramId, telegramId),
+    db.prepare("DELETE FROM attachments WHERE message_id IN (" + messageIds + ")").bind(telegramId),
+    db.prepare("DELETE FROM messages WHERE inbox_id IN (" + inboxIds + ")").bind(telegramId),
+    db.prepare("DELETE FROM inboxes WHERE user_id = ?").bind(telegramId),
+    db.prepare("DELETE FROM user_limits WHERE telegram_id = ?").bind(telegramId),
+    db.prepare("DELETE FROM ui_state WHERE telegram_id = ?").bind(telegramId),
+    db.prepare("DELETE FROM callbacks WHERE owner_id = ?").bind(telegramId),
+    db.prepare("DELETE FROM users WHERE telegram_id = ?").bind(telegramId),
+  ]);
 }
 
 export async function listUsers(

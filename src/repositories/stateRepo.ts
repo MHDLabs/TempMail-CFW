@@ -10,8 +10,10 @@ export async function claimUpdate(env: Env, updateId: number): Promise<boolean> 
       .bind(updateId, new Date().toISOString())
       .run();
     return true;
-  } catch {
-    return false;
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    if (/unique constraint failed: processed_updates\.update_id|SQLITE_CONSTRAINT_PRIMARYKEY/i.test(message)) return false;
+    throw err;
   }
 }
 
