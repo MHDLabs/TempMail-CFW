@@ -40,7 +40,7 @@ TempMail-CFW به کاربران تأییدشده اجازه می‌دهد آد�
 با Push یک Tag از الگوی `v*`، فرایند ساخت Release اجرا می‌شود. فایل‌های انتشار شامل موارد زیر خواهند بود:
 
 - `worker.js`: کد نهایی Bundle‌شده و تک‌فایلی Worker.
-- `tempmail-cfw-deployment.zip`: فایل Worker، تمام Migrationهای SQL و راهنمای نصب دستی.
+- `tempmail-cfw-deployment.zip`: فایل Worker، تمام Migrationهای SQL، فایل تنظیمات Wrangler برای Migration دستی و راهنمای نصب.
 - `SHA256SUMS`: هش فایل‌های انتشار برای بررسی صحت دانلود.
 
 فایل‌ها را از [GitHub Releases](https://github.com/MHDLabs/TempMail-CFW/releases) دریافت کنید و [راهنمای نصب دستی](INSTALL-CLOUDFLARE.md) را دنبال کنید.
