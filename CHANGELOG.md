@@ -24,7 +24,7 @@
 
 - Split the portable Wrangler configuration from the MHDLabs production Worker/D1 configuration.
 - Added the official Cloudflare Deploy button for source-based installation from the public repository.
-- Added a tag-triggered GitHub Actions workflow that builds `worker.js`, a deployment ZIP with SQL migrations and the manual installation guide, and SHA-256 checksums.
+- Added a tag-triggered GitHub Actions workflow that builds `worker.js`, a deployment ZIP with SQL migrations, a manual-install Wrangler config and the manual installation guide, and SHA-256 checksums.
 - Added Persian and English README deployment instructions and a manual Cloudflare Dashboard installation guide.
 - Restricted production deployment and live diagnostics workflows to the canonical MHDLabs repository.
 - No version tag or GitHub Release has been created yet.
