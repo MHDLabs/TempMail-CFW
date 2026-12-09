@@ -43,7 +43,7 @@ The 2026-11-06 audit covered the previous web/API feature branch and is supersed
 - **No secret/body logging:** `src/utils/log.ts` logs metadata only; verified by grep — no token, webhook secret, body, or attachment bytes in log calls. (Grep-level assurance, not a test.)
 
 ## Residual risks / open items
-- **Outbox lease fencing:** claims still use lease timestamps without a per-claim token. A slow worker whose lease expires while a Telegram request is in flight could race a newer claimant when writing final status. Add a forward-only migration with lease tokens and conditional completion/retry writes.
+- **Outbox external side-effect window:** lease tokens prevent stale workers from overwriting a newer claimant's D1 state, but cannot undo a Telegram send accepted just before lease expiry. Keep leases longer than API timeouts and treat the remaining cross-system crash window as at-least-once.
 - **Concurrent quotas:** active Inbox count and global pending attachment bytes are checked before inserts, not reserved atomically. Concurrent requests can exceed the configured quota. Use atomic D1 reservation/conditional insert semantics.
 - **Callback acknowledgement latency:** `answerCallbackQuery` is still sent after dispatch and dashboard rendering. A slow D1 operation can leave Telegram's spinner visible. ACK early and render the result afterward.
 - **Webhook retry semantics:** processing is now synchronous and returns 503 on errors, but an error after a side effect and before completion can lead to at-least-once re-execution. A durable update queue with per-update processing state would provide stronger recovery.

@@ -1,4 +1,4 @@
-# D1 schema — implemented model (migrations 0001–0004)
+# D1 schema — implemented model (migrations 0001–0005)
 
 ## Status
 Implemented by `migrations/0003_telegram.sql` and `migrations/0004_inbox_display_name.sql` (additive, backward-compatible; historical migration files remain unchanged). Verified by `tests/migration.test.ts` against a disposable in-memory database and applied to production D1 by GitHub Actions run [#22](https://github.com/MHDLabs/TempMail-CFW/actions/runs/48145936196). Production already contained every column introduced by 0002, although Wrangler's migration ledger did not record that migration; the workflow verified those columns and reconciled the ledger before applying 0003. The schema below is the production schema expected by the current Worker.
@@ -54,14 +54,14 @@ Never edit a migration that may have been applied. Add new, forward-only migrati
 - 0003: `data` BLOB NULL (temporary bytes, cleared after delivery), `telegram_file_id` TEXT NULL, `status` TEXT NOT NULL DEFAULT 'pending' (`pending` | `delivered` | `failed` | `skipped` | `expired`), `suspicious` INTEGER NOT NULL DEFAULT 0, `warning` TEXT NULL, `attempts` INTEGER NOT NULL DEFAULT 0, `error` TEXT NULL
 - Indexes: `idx_attachments_message (message_id)`, `idx_attachments_pending (status, created_at)`, partial `idx_attachments_file (telegram_file_id) WHERE telegram_file_id IS NOT NULL`
 
-## notification_outbox (0003)
+## notification_outbox (0003 + 0005)
 - `id` TEXT PRIMARY KEY, `kind` TEXT NOT NULL (`notify` | `attachment`)
 - `inbox_id`, `message_id`, `attachment_id` TEXT NULL; `chat_id` INTEGER NOT NULL
 - `payload` TEXT NOT NULL DEFAULT '{}', `status` TEXT NOT NULL DEFAULT 'pending' (`pending` | `processing` | `done` | `failed`)
-- `attempts` INTEGER NOT NULL DEFAULT 0, `next_attempt_at` TEXT NOT NULL, `leased_until` TEXT NULL, `error` TEXT NULL
+- `attempts` INTEGER NOT NULL DEFAULT 0, `next_attempt_at` TEXT NOT NULL, `leased_until` TEXT NULL, `lease_token` TEXT NULL (0005), `error` TEXT NULL
 - `created_at`, `updated_at` TEXT NOT NULL
 - Indexes: `idx_outbox_due (status, next_attempt_at)`, `idx_outbox_message (message_id, status)`, `idx_outbox_attachment (attachment_id, status)`
-- Claims are atomic conditional UPDATEs (`tryClaimRow`); a `processing` row whose lease expired is reclaimable.
+- Claims are atomic conditional UPDATEs (`tryClaimRow`) with random lease tokens (0005). Completion, retry and failure updates require the same token, preventing an expired worker from overwriting a newer claimant.
 
 ## processed_updates (0003)
 - `update_id` INTEGER PRIMARY KEY, `received_at` TEXT NOT NULL

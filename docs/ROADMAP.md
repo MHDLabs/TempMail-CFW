@@ -73,7 +73,7 @@ Acceptance: met locally.
 
 ## Phase 9 — Reliability, privacy and operations
 - [x] Per-row outbox lease start times, retry classification/backoff/429 handling; scheduled cleanup; user disable/delete lifecycle; health summary; D1 rate limits; safe logging.
-- [ ] Lease fencing tokens are still needed to prevent a worker whose lease expired during an in-flight Telegram request from overwriting the newer claimant's status.
+- [x] Lease fencing tokens added in migration 0005; terminal state updates require the current claim token.
 - [ ] Inbox-creation and global pending-attachment quotas still use read-then-write checks and need atomic reservation for concurrent requests.
 - [ ] Worker size/load tests: not performed. Dry-run bundle is 377 KiB; no load test was run against a live Worker. Deferred: no live test without owner approval.
 Acceptance: met except load testing (open, disclosed).
