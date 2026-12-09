@@ -122,7 +122,21 @@ export async function searchOwnedInboxes(
   opts: { limit: number; offset: number },
 ): Promise<{ rows: InboxRow[]; total: number }> {
   const db = getDb(env);
-  const escaped = query.toLowerCase().replace(/[\\%_]/g, "\\export async function listOwnedInboxes(
+  const pattern = `%${query.toLowerCase()}%`;
+  const where = "user_id = ? AND (lower(COALESCE(display_name, '')) LIKE ? OR lower(address) LIKE ?)";
+  const [rows, count] = await Promise.all([
+    db
+      .prepare(`SELECT ${INBOX_COLS} FROM inboxes WHERE ${where} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`)
+      .bind(userId, pattern, pattern, opts.limit, opts.offset)
+      .all<InboxRow>(),
+    db
+      .prepare(`SELECT COUNT(*) AS c FROM inboxes WHERE ${where}`)
+      .bind(userId, pattern, pattern)
+      .first<{ c: number }>(),
+  ]);
+  return { rows: rows.results ?? [], total: count?.c ?? 0 };
+}
+export async function listOwnedInboxes(
   env: Env,
   userId: number,
   opts: { limit: number; offset: number },
