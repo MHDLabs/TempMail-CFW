@@ -71,6 +71,7 @@ const TEXTY_MIME = new Set([
   "text/xml",
 ]);
 
+// prettier-ignore
 function sniffMime(content: ArrayBuffer): string | null {
   const bytes = new Uint8Array(content);
   if (

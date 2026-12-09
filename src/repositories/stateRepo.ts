@@ -2,6 +2,7 @@ import { getDb } from "../storage/d1";
 import type { Env } from "../types/env";
 
 /** Telegram update deduplication. Returns true when this update_id is new. */
+// prettier-ignore
 export async function claimUpdate(env: Env, updateId: number): Promise<boolean> {
   const db = getDb(env);
   try {

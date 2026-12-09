@@ -109,6 +109,7 @@ export async function setUserLanguage(
     .run();
 }
 
+// prettier-ignore
 export async function deleteUser(env: Env, telegramId: number): Promise<void> {
   const db = getDb(env);
   const inboxIds = "SELECT id FROM inboxes WHERE user_id = ?";

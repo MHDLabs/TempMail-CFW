@@ -37,6 +37,7 @@ const MULTIPART = [
 ].join("\r\n");
 
 describe("parseMime", () => {
+// prettier-ignore
   it("distinguishes an oversized stream from an underlying stream failure", async () => {
     const oversized = new ReadableStream<Uint8Array>({
       start(controller) { controller.enqueue(new Uint8Array(8)); controller.close(); },
