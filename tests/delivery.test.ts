@@ -296,6 +296,7 @@ describe("processOutbox attachment delivery", () => {
     expect(att?.status).toBe("failed");
   });
 
+  // prettier-ignore
   it("prevents a stale lease owner from completing a reclaimed row", async () => {
     const { e, inboxId, message } = await setup();
     const rowId = await enqueue(e, "notify", { messageId: message.id, inboxId });

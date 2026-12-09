@@ -64,6 +64,7 @@ export async function hasPendingNotify(env: Env, messageId: string): Promise<boo
 }
 
 /** Atomic claim: only the worker whose UPDATE matches owns the row. */
+// prettier-ignore
 export async function tryClaimRow(
   env: Env,
   id: string,
@@ -84,6 +85,7 @@ export async function tryClaimRow(
   return changes > 0;
 }
 
+// prettier-ignore
 export async function markOutboxDone(env: Env, id: string, nowIso: string, leaseToken: string): Promise<void> {
   const db = getDb(env);
   await db
@@ -94,6 +96,7 @@ export async function markOutboxDone(env: Env, id: string, nowIso: string, lease
     .run();
 }
 
+// prettier-ignore
 export async function markOutboxRetry(
   env: Env,
   id: string,
@@ -112,6 +115,7 @@ export async function markOutboxRetry(
     .run();
 }
 
+// prettier-ignore
 export async function markOutboxFailed(
   env: Env,
   id: string,
