@@ -30,8 +30,9 @@ No separate web frontend, public API service, R2 bucket, outbound SMTP or extern
 
 ## Deployment configuration
 
-- `wrangler.toml` is the portable template used by the Cloudflare Deploy button. It contains no MHDLabs account ID or production database ID; its D1 binding omits `database_id` so a new database can be provisioned for the installation.
+- `wrangler.toml` is the portable template used by the Cloudflare Deploy button. It contains no MHDLabs account ID or production database ID; its D1 binding contains an all-zero placeholder ID that Cloudflare replaces with the newly provisioned database ID.
 - `wrangler.build.toml` is a build-only dry-run config with a dummy D1 UUID. Never deploy it; CI and the Release bundler use it only to produce the Worker bundle.
+- The `npm run deploy` script applies D1 migrations using the `DB` binding before deploying. The canonical MHDLabs production workflow uses its own explicit migration/deploy steps.
 - `wrangler.production.toml` contains the existing MHDLabs production account/database identifiers. It is used only by the canonical owner repository's production Actions workflow.
 - Production Actions jobs are guarded by the exact repository name `MHDLabs/TempMail-CFW`; clones can run CI and Cloudflare Workers Builds without receiving or attempting to use the owner's production credentials.
 
