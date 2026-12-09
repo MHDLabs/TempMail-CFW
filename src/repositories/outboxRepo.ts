@@ -3,7 +3,10 @@ import type { Env, OutboxRow } from "../types/env";
 
 export async function enqueueOutbox(
   env: Env,
-  row: Omit<OutboxRow, "status" | "attempts" | "leased_until" | "lease_token" | "error" | "updated_at">,
+  row: Omit<
+    OutboxRow,
+    "status" | "attempts" | "leased_until" | "lease_token" | "error" | "updated_at"
+  >,
 ): Promise<void> {
   const db = getDb(env);
   await db
@@ -64,7 +67,6 @@ export async function hasPendingNotify(env: Env, messageId: string): Promise<boo
 }
 
 /** Atomic claim: only the worker whose UPDATE matches owns the row. */
-// prettier-ignore
 export async function tryClaimRow(
   env: Env,
   id: string,
@@ -86,7 +88,12 @@ export async function tryClaimRow(
 }
 
 // prettier-ignore
-export async function markOutboxDone(env: Env, id: string, nowIso: string, leaseToken: string): Promise<void> {
+export async function markOutboxDone(
+  env: Env,
+  id: string,
+  nowIso: string,
+  leaseToken: string,
+): Promise<void> {
   const db = getDb(env);
   await db
     .prepare(

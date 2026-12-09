@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 import { loadSettings } from "../src/config";
 import { getDb } from "../src/storage/d1";
 import { backoffDelaySeconds, processOutbox } from "../src/services/deliveryService";
-import { enqueueOutbox, findOutboxById, markOutboxDone, tryClaimRow } from "../src/repositories/outboxRepo";
+import {
+  enqueueOutbox,
+  findOutboxById,
+  markOutboxDone,
+  tryClaimRow,
+} from "../src/repositories/outboxRepo";
 import { insertAttachment, insertMessage } from "../src/repositories/messageRepo";
 import { TelegramPermanentError, TelegramRetryableError } from "../src/telegram/api";
 import type { AttachmentRow, Env, MessageRow } from "../src/types/env";
@@ -210,7 +215,9 @@ describe("processOutbox attachment delivery", () => {
     expect((await findOutboxById(e, attRowId))?.status).toBe("done");
   });
 
-  it("defers attachment delivery while its notification is still pending, then delivers", async () => {
+  it(
+    "defers attachment delivery while its notification is still pending, then delivers",
+    async () => {
     const { e, settings, inboxId, message } = await setupAttachment();
     const api = new FakeTelegramApi();
     // Notify enqueued AFTER the attachment row so claim order hits attachment first.
@@ -244,7 +251,10 @@ describe("processOutbox attachment delivery", () => {
   it("does not deliver attachments for disabled inboxes", async () => {
     const { e, settings, inboxId, message } = await setupAttachment();
     const api = new FakeTelegramApi();
-    await getDb(e).prepare("UPDATE inboxes SET status = 'disabled' WHERE id = ?").bind(inboxId).run();
+    await getDb(e)
+      .prepare("UPDATE inboxes SET status = 'disabled' WHERE id = ?")
+      .bind(inboxId)
+      .run();
     const rowId = await enqueue(e, "attachment", {
       messageId: message.id,
       inboxId,
@@ -296,7 +306,6 @@ describe("processOutbox attachment delivery", () => {
     expect(att?.status).toBe("failed");
   });
 
-  // prettier-ignore
   it("prevents a stale lease owner from completing a reclaimed row", async () => {
     const { e, inboxId, message } = await setup();
     const rowId = await enqueue(e, "notify", { messageId: message.id, inboxId });
