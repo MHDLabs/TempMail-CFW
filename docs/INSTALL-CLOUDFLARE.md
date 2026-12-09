@@ -7,6 +7,7 @@ This guide installs a published TempMail-CFW Worker bundle into your own Cloudfl
 - A Cloudflare account with Workers and D1 access.
 - A domain added to Cloudflare and enabled for Email Routing.
 - A Telegram bot created with BotFather.
+- Node.js 22+ and npm (for the Wrangler migration command).
 - The GitHub Release assets: `worker.js`, `tempmail-cfw-deployment.zip` and `SHA256SUMS`.
 
 ## 1. Download and verify
@@ -17,13 +18,20 @@ Download the assets from the project's [GitHub Releases](https://github.com/MHDL
 sha256sum -c SHA256SUMS
 ```
 
-Extract `tempmail-cfw-deployment.zip`. It contains the same `worker.js`, the numbered SQL migrations and this guide.
+Extract `tempmail-cfw-deployment.zip`. It contains `worker.js`, the numbered SQL migrations, this guide and `wrangler.install.toml`.
 
 ## 2. Create a D1 database
 
-In Cloudflare Dashboard, open **Workers & Pages → D1 SQL Database** and create a database, for example `tempmail-cfw`.
+In Cloudflare Dashboard, open **Workers & Pages → D1 SQL Database** and create a database named `tempmail-cfw` (or change the name in the install config to match yours). Copy its UUID from the database overview.
 
-Apply every SQL file in the package's `migrations/` directory in filename order (0001, 0002, 0003, 0004, 0005) using the D1 Console. Stop if any migration fails; do not skip or reorder migrations.
+Edit `wrangler.install.toml` and replace the all-zero `database_id` with your own D1 UUID. Then authenticate Wrangler and apply migrations in order:
+
+\`\`\`sh
+npx wrangler@3.114.17 login
+npx wrangler@3.114.17 d1 migrations apply tempmail-cfw --remote --config wrangler.install.toml
+\`\`\`
+
+Review the migration list and confirm 0001–0005 are recorded. Wrangler maintains the `d1_migrations` ledger; do not apply these SQL files manually through the Console if you intend to use Wrangler migration tracking later. Stop if any migration fails; do not skip or reorder migrations.
 
 ## 3. Create the Worker and binding
 
@@ -36,7 +44,7 @@ Apply every SQL file in the package's `migrations/` directory in filename order 
    - D1 database: the database created in step 2.
 6. Save and deploy.
 
-The bundle does not create bindings automatically. The binding name must be exactly `DB`.
+The bundle does not create bindings automatically. The binding name must be exactly `DB`. The install config is only for migration tracking; do not use it to deploy the Worker from Wrangler unless you have completed all dashboard settings below.
 
 ## 4. Configure Worker variables and secrets
 
