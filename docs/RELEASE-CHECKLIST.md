@@ -43,7 +43,7 @@ No Release or tag is created by ordinary pushes to `main`. Do not test the relea
 
 - CI run: [#48253498249](https://github.com/MHDLabs/TempMail-CFW/actions/runs/48253498249) — 165 tests, typecheck, format check and Wrangler dry-run passed.
 - Production deployment: [#48253498174](https://github.com/MHDLabs/TempMail-CFW/actions/runs/48253498174) — Worker deployment, D1 migration and Telegram webhook verification passed.
-- Production config separation: [#48264267137](https://github.com/MHDLabs/TempMail-CFW/actions/runs/48264267137) — production-config dry-run, D1 checks/migrations and Worker deployment passed.
+- Production config separation: [#48265330539](https://github.com/MHDLabs/TempMail-CFW/actions/runs/48265330539) — production-config dry-run, D1 checks/migrations and Worker deployment passed.
 - Runtime Worker version: `337406a2-6b5e-44f8-8be9-17a64acf72b4`.
 - The documentation-only main commit is not itself a production deployment.
 - No Release or tag has been created as part of this preparation.
