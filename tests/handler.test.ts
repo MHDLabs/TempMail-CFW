@@ -21,6 +21,7 @@ async function update(e: Env, api: FakeTelegramApi, upd: Record<string, unknown>
   await handleTelegramUpdate({ env: e, api: api.asApi() }, upd);
 }
 
+// prettier-ignore
 describe("handleTelegramUpdate — onboarding and gates", () => {
 
 
