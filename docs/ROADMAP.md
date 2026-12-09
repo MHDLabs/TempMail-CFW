@@ -1,7 +1,7 @@
 # Roadmap — TempMail-CFW Telegram-first rebuild
 
 ## Status (2026-12-09)
-**v0.2.0 is deployed with post-audit hardening.** The current main commit passed [CI run](https://github.com/MHDLabs/TempMail-CFW/actions/runs/48251962173) with 164 tests, typecheck, format check and Wrangler dry-run. Production deployment and webhook verification passed in [Deploy run](https://github.com/MHDLabs/TempMail-CFW/actions/runs/48251962202). Production Worker version: `f1ca5261-5604-4543-b325-7c78ae1e0614`. Real user interaction, live Email Routing verification, unrestricted `npm audit`, and load testing remain separate checks.
+**v0.2.0 is deployed with post-audit hardening.** The current main commit passed [CI run](https://github.com/MHDLabs/TempMail-CFW/actions/runs/48253498249) with 165 tests, typecheck, format check and Wrangler dry-run. Production deployment and webhook verification passed in [Deploy run](https://github.com/MHDLabs/TempMail-CFW/actions/runs/48253498174). Production Worker version: `337406a2-6b5e-44f8-8be9-17a64acf72b4`. Real user interaction, live Email Routing verification, unrestricted `npm audit`, and load testing remain separate checks.
 
 ## Delivery rules
 - Work on main unless owner requests another branch.

@@ -1,7 +1,7 @@
 # Security audit — Telegram-first implementation (2026-12-09)
 
 ## Status: implementation audit from code + tests, not a certification
-This audit covers the Telegram-first implementation in source (v0.2.0). It is based on code review and the automated test suite (164 tests), not on a live production review. Production deployment and webhook registration are verified by [run #48251962202](https://github.com/MHDLabs/TempMail-CFW/actions/runs/48251962202). No live penetration test, load test, or user interaction test was performed.
+This audit covers the Telegram-first implementation in source (v0.2.0). It is based on code review and the automated test suite (165 tests), not on a live production review. Production deployment and webhook registration are verified by [run #48251962202](https://github.com/MHDLabs/TempMail-CFW/actions/runs/48251962202). No live penetration test, load test, or user interaction test was performed.
 
 The 2026-11-06 audit covered the previous web/API feature branch and is superseded for the current architecture; its findings about the legacy panel do not apply (the panel is deleted).
 
@@ -34,6 +34,8 @@ The 2026-11-06 audit covered the previous web/API feature branch and is supersed
 3. Account deletion now removes all owned inboxes, messages, attachments, outbox records and account state in one D1 batch, without a 200-inbox cap.
 4. Attachment terminal states are synchronized when delivery is skipped or permanently fails; disabled inboxes do not receive attachment-only deliveries.
 5. RIFF/WebP/WAV detection, MIME stream error classification, Telegram response-body timeout, fallback email fingerprinting and complete inbox search were corrected.
+6. Outbox lease tokens (migration 0005) now fence stale workers from updating a row reclaimed by a newer worker.
+7. Callback acknowledgement is sent before dashboard editing/replacement.
 
 ## Reviewed and accepted (no change)
 - **At-least-once delivery:** duplicate Telegram sends are possible in the crash window (Telegram accept → crash → D1 not updated → retry). Mitigated by leases and dedupe; documented in ARCHITECTURE.md and DATA-RETENTION.md. Not fixable without a cross-system transaction, which does not exist.
@@ -45,7 +47,6 @@ The 2026-11-06 audit covered the previous web/API feature branch and is supersed
 ## Residual risks / open items
 - **Outbox external side-effect window:** lease tokens prevent stale workers from overwriting a newer claimant's D1 state, but cannot undo a Telegram send accepted just before lease expiry. Keep leases longer than API timeouts and treat the remaining cross-system crash window as at-least-once.
 - **Concurrent quotas:** active Inbox count and global pending attachment bytes are checked before inserts, not reserved atomically. Concurrent requests can exceed the configured quota. Use atomic D1 reservation/conditional insert semantics.
-- **Callback acknowledgement latency:** `answerCallbackQuery` is still sent after dispatch and dashboard rendering. A slow D1 operation can leave Telegram's spinner visible. ACK early and render the result afterward.
 - **Webhook retry semantics:** processing is now synchronous and returns 503 on errors, but an error after a side effect and before completion can lead to at-least-once re-execution. A durable update queue with per-update processing state would provide stronger recovery.
 - **`npm audit` unverified:** blocked in the development sandbox (registry 403 `policy_denied`) both before and after the changes. The historical "14 findings" claim is unverified. Re-run from an unrestricted network before release.
 - **`esbuild` GHSA-67mh-4wv8-2f99 (Medium, dev-server CORS):** present transitively via Vitest's Vite 5.4.21, dev-only. No dev-server command exists in the repo. Do not add one without upgrading the toolchain.
