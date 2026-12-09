@@ -115,27 +115,6 @@ export async function countActiveInboxes(
   return row?.c ?? 0;
 }
 
-export async function searchOwnedInboxes(
-  env: Env,
-  userId: number,
-  query: string,
-  opts: { limit: number; offset: number },
-): Promise<{ rows: InboxRow[]; total: number }> {
-  const db = getDb(env);
-  const pattern = `%${query.toLowerCase()}%`;
-  const where = "user_id = ? AND (display_name LIKE ? OR address LIKE ?)";
-  const [rows, count] = await Promise.all([
-    db
-      .prepare(`SELECT ${INBOX_COLS} FROM inboxes WHERE ${where} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`)
-      .bind(userId, pattern, pattern, opts.limit, opts.offset)
-      .all<InboxRow>(),
-    db
-      .prepare(`SELECT COUNT(*) AS c FROM inboxes WHERE ${where}`)
-      .bind(userId, pattern, pattern)
-      .first<{ c: number }>(),
-  ]);
-  return { rows: rows.results ?? [], total: count?.c ?? 0 };
-}
 export async function listOwnedInboxes(
   env: Env,
   userId: number,

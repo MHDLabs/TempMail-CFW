@@ -13,7 +13,6 @@ import {
   findInboxByAddress,
   findInboxById,
   listOwnedInboxes,
-  searchOwnedInboxes,
   purgeInbox,
 } from "../repositories/inboxRepo";
 import {
@@ -613,20 +612,34 @@ async function inboxSearchResultsScreen(
   query: string,
   page: number,
 ): Promise<Screen> {
-  const offset = page * PAGE_SIZE;
-  const result = await searchOwnedInboxes(ctx.env, actor.user.telegram_id, query, {
-    limit: PAGE_SIZE + 1,
-    offset,
-  });
-  const hasMore = result.rows.length > PAGE_SIZE;
+  const allInboxes = [];
+  let offset = 0;
+  while (true) {
+    const batch = await listOwnedInboxes(ctx.env, actor.user.telegram_id, {
+      limit: 500,
+      offset,
+    });
+    allInboxes.push(...batch);
+    if (batch.length < 500) break;
+    offset += batch.length;
+  }
+  const normalized = query.toLocaleLowerCase();
+  const matches = allInboxes.filter(
+    (inbox) =>
+      (inbox.display_name ?? "").toLocaleLowerCase().includes(normalized) ||
+      inbox.address.toLocaleLowerCase().includes(normalized),
+  );
+  const offsetRows = page * PAGE_SIZE;
+  const pageRows = matches.slice(offsetRows, offsetRows + PAGE_SIZE + 1);
+  const hasMore = pageRows.length > PAGE_SIZE;
   return Screens.buildInboxListScreen(
     ctx.env,
     actor.lang,
     actor.user.telegram_id,
-    result.rows.slice(0, PAGE_SIZE),
+    pageRows.slice(0, PAGE_SIZE),
     page,
     hasMore,
-    { searchQuery: query, searchCount: result.total },
+    { searchQuery: query, searchCount: matches.length },
   );
 }
 

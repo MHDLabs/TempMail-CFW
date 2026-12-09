@@ -12,7 +12,6 @@ import {
   richCallbackDataFor,
 } from "./helpers/fakeTelegram";
 import { seedInbox, seedUser } from "./helpers/seed";
-import { searchOwnedInboxes } from "../src/repositories/inboxRepo";
 
 function env(): Env {
   return fakeEnv({ EMAIL_DOMAINS: "example.com", TELEGRAM_ADMIN_ID: "999" }) as unknown as Env;
@@ -23,17 +22,7 @@ async function update(e: Env, api: FakeTelegramApi, upd: Record<string, unknown>
 }
 
 describe("handleTelegramUpdate — onboarding and gates", () => {
-  it("searches all owned inboxes instead of truncating at 500", async () => {
-    const e = env();
-    await seedUser(e, 100, "approved");
-    for (let i = 0; i < 505; i += 1) {
-      await seedInbox(e, 100, `box${i}@example.com`);
-    }
-    const result = await searchOwnedInboxes(e, 100, "box504@", { limit: 21, offset: 0 });
-    expect(result.total).toBe(1);
-    expect(result.rows).toHaveLength(1);
-    expect(result.rows[0]!.address).toBe("box504@example.com");
-  });
+
 
   it("creates a pending user on /start and shows the pending screen with language buttons", async () => {
     const e = env();
