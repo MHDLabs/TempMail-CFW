@@ -1,4 +1,4 @@
-# Roadmap — TempMail-CFW Telegram-first rebuild
+# Roadmap: TempMail-CFW Telegram-first rebuild
 
 ## Status (2026-12-09)
 **v0.2.0 runtime is deployed on the MHDLabs production Worker.** CI run [#48253498249](https://github.com/MHDLabs/TempMail-CFW/actions/runs/48253498249) passed 165 tests, typecheck, format check and Wrangler dry-run. Production deployment, D1 migration application and Telegram webhook verification passed in [Deploy run #48253498174](https://github.com/MHDLabs/TempMail-CFW/actions/runs/48253498174). Deployed runtime commit: `6c5cbe88ece98c35b249549dcfd76b9636780437`. After the portable/build/production config split, the production deployment workflow passed again in [run #48264267137](https://github.com/MHDLabs/TempMail-CFW/actions/runs/48264267137) using the isolated production config.
