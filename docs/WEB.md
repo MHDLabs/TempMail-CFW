@@ -1,4 +1,4 @@
-# Standalone web panel — post-release phase
+# Standalone web panel: post-release phase
 
 ## Current release status
 
