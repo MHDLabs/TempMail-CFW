@@ -54,7 +54,7 @@ TempMail-CFW به کاربران تأییدشده اجازه می‌دهد آد�
 - Commit کد Runtime مستقرشده: `6c5cbe88ece98c35b249549dcfd76b9636780437`
 - آخرین CI: تعداد ۱۶۵ تست، TypeScript، بررسی فرمت و Wrangler dry-run موفق بوده‌اند.
 - استقرار Production و ثبت Webhook تلگرام در [اجرای Deploy #48253498174](https://github.com/MHDLabs/TempMail-CFW/actions/runs/48253498174) تأیید شده است.
-- پس از جداسازی تنظیمات عمومی، Build و Production، اجرای مجدد دیپلوی با تنظیمات Production در [Run #48264267137](https://github.com/MHDLabs/TempMail-CFW/actions/runs/48264267137) موفق شد. کد Runtime همان Commit `6c5cbe88ece98c35b249549dcfd76b9636780437` است.
+- پس از جداسازی تنظیمات عمومی، Build و Production، اجرای مجدد دیپلوی با تنظیمات Production در [Run #48265330539](https://github.com/MHDLabs/TempMail-CFW/actions/runs/48265330539) موفق شد. کد Runtime همان Commit `6c5cbe88ece98c35b249549dcfd76b9636780437` است.
 - Commitهای مستنداتی بعد از آن دیپلوی جدیدی اجرا نمی‌کنند.
 
 برای جزئیات به [نقشه‌راه](ROADMAP.md) و [چک‌لیست انتشار](RELEASE-CHECKLIST.md) مراجعه کنید.
