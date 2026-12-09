@@ -101,7 +101,7 @@ describe("fetch handler — webhook security", () => {
     expect(res.status).toBe(401);
   });
 
-  it("accepts the correct secret, acks 200, and processes the update in waitUntil", async () => {
+  it("accepts the correct secret and completes the update before acknowledging 200", async () => {
     const stub = stubTelegramFetch();
     try {
       const e = env();
@@ -124,6 +124,21 @@ describe("fetch handler — webhook security", () => {
     } finally {
       stub.restore();
     }
+  });
+
+  it("returns 503 when Telegram update processing fails so Telegram can retry", async () => {
+    const e = env();
+    (e.DB as unknown as { failWith: Error | null }).failWith = new Error("D1 unavailable");
+    const res = await worker.fetch(
+      new Request("https://worker/telegram", {
+        method: "POST",
+        headers: { "X-Telegram-Bot-Api-Secret-Token": SECRET },
+        body: JSON.stringify(messageUpdate(2, 100, "/start")),
+      }),
+      e,
+      ctx() as unknown as ExecutionContext,
+    );
+    expect(res.status).toBe(503);
   });
 
   it("returns 400 for invalid JSON with a valid secret", async () => {

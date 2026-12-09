@@ -29,6 +29,7 @@ import {
 } from "../repositories/messageRepo";
 import {
   claimUpdate,
+  releaseUpdateClaim,
   clearUiState,
   deleteCallback,
   findCallback,
@@ -329,7 +330,7 @@ export async function handleTelegramUpdate(deps: HandlerDeps, update: unknown): 
     log("error", "update dedupe unavailable", {
       error: err instanceof Error ? err.message : "unknown",
     });
-    return;
+    throw err;
   }
   if (!isNew) return;
 
@@ -344,9 +345,15 @@ export async function handleTelegramUpdate(deps: HandlerDeps, update: unknown): 
     // All other update types are ignored (private-chat bot, message +
     // callback_query only). Webhook should use allowed_updates accordingly.
   } catch (err) {
+    await releaseUpdateClaim(env, updateId).catch((releaseError) => {
+      log("error", "failed to release update claim after handler error", {
+        error: releaseError instanceof Error ? releaseError.message : "unknown",
+      });
+    });
     log("error", "update handling failed", {
       error: err instanceof Error ? err.message : "unknown",
     });
+    throw err;
   }
 }
 

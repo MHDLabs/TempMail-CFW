@@ -24,6 +24,11 @@ export async function claimUpdate(env: Env, updateId: number): Promise<boolean> 
   }
 }
 
+export async function releaseUpdateClaim(env: Env, updateId: number): Promise<void> {
+  const db = getDb(env);
+  await db.prepare("DELETE FROM processed_updates WHERE update_id = ?").bind(updateId).run();
+}
+
 export interface UiState {
   telegram_id: number;
   flow: string;

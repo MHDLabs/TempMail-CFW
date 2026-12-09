@@ -79,16 +79,18 @@ export default {
         return jsonResponse({ error: "invalid_update" }, 400);
       }
       const api = new TelegramApi(cfg.token);
-      // Acknowledge Telegram fast; heavy delivery work continues in waitUntil.
-      ctx.waitUntil(
-        handleTelegramUpdate({ env, api }, update).catch((err) => {
-          log("error", "telegram update failed", {
-            requestId,
-            error: err instanceof Error ? err.message : "unknown",
-          });
-        }),
-      );
-      return jsonResponse({ ok: true }, 200);
+      try {
+        // Do not acknowledge an update until its handler has completed. A 503
+        // lets Telegram retry transient D1/API failures instead of losing work.
+        await handleTelegramUpdate({ env, api }, update);
+        return jsonResponse({ ok: true }, 200);
+      } catch (err) {
+        log("error", "telegram update failed; requesting retry", {
+          requestId,
+          error: err instanceof Error ? err.message : "unknown",
+        });
+        return jsonResponse({ error: "temporary_failure" }, 503);
+      }
     }
 
     return jsonResponse({ error: "not_found" }, 404);
