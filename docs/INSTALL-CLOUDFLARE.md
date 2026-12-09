@@ -22,7 +22,7 @@ Extract `tempmail-cfw-deployment.zip`. It contains `worker.js`, the numbered SQL
 
 ## 2. Create a D1 database
 
-In Cloudflare Dashboard, open **Workers & Pages → D1 SQL Database** and create a database named `tempmail-cfw` (or change the name in the install config to match yours). Copy its UUID from the database overview.
+In Cloudflare Dashboard, open **Workers & Pages → D1 SQL Database** and create a database named `tempmail-cfw`. Copy its UUID from the database overview.
 
 Edit `wrangler.install.toml` and replace the all-zero `database_id` with your own D1 UUID. Then authenticate Wrangler and apply migrations in order:
 
