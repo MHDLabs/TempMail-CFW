@@ -1,74 +1,91 @@
-# Production deployment — GitHub Actions
+# Deployment and installation
 
-## Target
-- Repository: MHDLabs/TempMail-CFW
-- Branch: main
-- Existing Worker: email
-- Config: wrangler.toml
-- Workflow: .github/workflows/deploy.yml
+TempMail-CFW supports two independent installation paths. Choose one; they are not interchangeable.
 
-The workflow updates the existing Worker; it must not create or rename a Worker.
+## Deployment paths
 
-## GitHub Actions secrets
-Open GitHub repository → Settings → Secrets and variables → Actions and add:
+| Path | What it does | Best for |
+|---|---|---|
+| Deploy to Cloudflare button | Clones this public GitHub repository into your GitHub account, provisions supported resources and deploys through Cloudflare Workers Builds. | A source-based deployment you can maintain from your own repository. |
+| GitHub Release `worker.js` | Downloads the compiled single-file Worker source for the Cloudflare Dashboard editor. | Manual installation without connecting a Git repository to Workers Builds. |
+
+Neither path supplies Telegram credentials, your domain, Email Routing configuration or an existing D1 dataset.
+
+## Deploy to Cloudflare
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/MHDLabs/TempMail-CFW)
+
+The button requires this repository to remain public. Cloudflare clones the repository into your GitHub account and uses Workers Builds to build and deploy it. The portable `wrangler.toml` deliberately contains no MHDLabs account ID or production D1 identifier. Its D1 binding omits `database_id`, allowing Cloudflare/Wrangler to provision a new D1 resource for the clone.
+
+After the initial deployment:
+
+1. Open the Worker in Cloudflare Dashboard.
+2. Add the three Telegram secrets: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ADMIN_ID`, `TELEGRAM_WEBHOOK_SECRET`.
+3. Set `EMAIL_DOMAINS` to a domain you control and configure the domain in Cloudflare Email Routing.
+4. Confirm the D1 binding is named `DB` and that the migrations have been applied.
+5. Confirm the Cron Trigger is `*/5 * * * *`.
+6. Register the Telegram webhook at `https://<worker>.<workers-subdomain>.workers.dev/telegram` using the same webhook secret.
+
+Cloudflare's Deploy button does not create a Telegram bot, set Telegram secrets or configure your Email Routing domain. Check the Cloudflare build output and D1 migration state before testing.
+
+The production deployment workflow in this repository is restricted to `MHDLabs/TempMail-CFW`; a clone will not run MHDLabs' secret-bearing production deploy or diagnostics jobs.
+
+## Manual installation from a Release
+
+1. Open [GitHub Releases](https://github.com/MHDLabs/TempMail-CFW/releases).
+2. Download `worker.js`, `tempmail-cfw-deployment.zip` and `SHA256SUMS`.
+3. Verify checksums.
+4. Follow [Manual Cloudflare installation](INSTALL-CLOUDFLARE.md).
+
+The bundle is produced with Wrangler's dry-run bundler and contains the Worker code, not your infrastructure or credentials. The ZIP also includes all SQL migrations and the installation guide. Manual installation requires a D1 database, the `DB` binding, secrets, variables, Cron and Email Routing to be configured separately.
+
+## MHDLabs production deployment
+
+The canonical MHDLabs production target remains:
+
+- Repository: `MHDLabs/TempMail-CFW`
+- Branch: `main`
+- Worker: `email`
+- Production config: `wrangler.production.toml`
+- Workflow: `.github/workflows/deploy.yml`
+
+The production configuration contains the existing account and D1 identifiers. It is used only by the owner repository's GitHub Actions workflow. Do not copy it into a personal fork or use it as a generic installation template.
+
+### GitHub Actions secrets
+
+Configure these under **Settings → Secrets and variables → Actions** in the canonical repository:
 
 | Secret | Purpose |
 |---|---|
-| CLOUDFLARE_API_TOKEN | Cloudflare API Token used by Wrangler and the Cloudflare Workers metadata API |
-| TELEGRAM_BOT_TOKEN | Telegram Bot API token, synchronized to Worker secret |
-| TELEGRAM_ADMIN_ID | Numeric Telegram administrator ID, synchronized to Worker secret |
-| TELEGRAM_WEBHOOK_SECRET | High-entropy webhook secret, synchronized to Worker secret |
+| `CLOUDFLARE_API_TOKEN` | Cloudflare API Token for Worker deployment, secrets and D1 migrations |
+| `TELEGRAM_BOT_TOKEN` | Telegram Bot API token |
+| `TELEGRAM_ADMIN_ID` | Numeric administrator Telegram ID |
+| `TELEGRAM_WEBHOOK_SECRET` | High-entropy Telegram webhook secret |
 
-Do not create CLOUDFLARE_ACCOUNT_ID secret. The existing account ID is already in wrangler.toml.
+Use a narrowly scoped API Token, not the Global API Key. It needs only the permissions required for Worker scripts/secrets, Workers subdomain metadata and the target D1 database. Never print or commit secret values.
 
-Use an API Token, not the Global API Key. Scope it to the account that owns Worker email. Grant the permissions required to update Worker scripts/secrets, read the Workers subdomain metadata, and apply D1 migrations. This generally means Workers Scripts edit/read and D1 edit permissions scoped to the correct account/database. Do not grant unrelated account-wide permissions.
+### Automatic production workflow
 
-## Automatic deployment
-The workflow runs on pushes to main when runtime paths change: src/**, migrations/**, package.json, package-lock.json, tsconfig.json, wrangler.toml, or .github/workflows/deploy.yml. Including the deployment workflow itself ensures a workflow fix can trigger a real deployment. Documentation-only commits do not deploy.
+Runtime changes pushed to `main` trigger the production workflow when one of these paths changes:
 
-The workflow_dispatch form has an explicit action:
-- deploy (default): runs checks, dry-run, remote D1 migrations, deploys Worker email, then configures/verifies the Telegram webhook.
-- sync-secrets: provisions/rotates the three Telegram Worker secrets only. It does not deploy application code or apply migrations.
+- `src/**`, `migrations/**`
+- `package.json`, `package-lock.json`, `tsconfig.json`
+- `wrangler.production.toml`, `.github/workflows/deploy.yml`
 
-Deployment sequence:
-1. Checkout main and install locked dependencies.
-2. Run typecheck, tests and format check.
-3. Run Wrangler dry-run to validate the Worker bundle.
-4. Validate that all four deployment secrets exist (values are never printed).
-5. Apply pending D1 migrations remotely.
-6. Deploy with Wrangler using Worker name email.
-7. Register/update the Telegram webhook with the configured secret and allowed updates, then verify the resulting webhook URL.
+The workflow runs typecheck, tests, format check and a Wrangler dry-run against the production config; validates the four Actions secrets; reconciles the known pre-existing 0002 migration ledger only after verifying the expected columns; applies pending D1 migrations; deploys the existing Worker `email`; then registers and verifies the Telegram webhook.
 
-Any failed check, migration, deployment or webhook registration stops the job and is visible in the Actions logs. A failure in a later step does not roll back a migration or a Worker deployment that already succeeded; inspect each step's result.
+Documentation-only commits do not deploy the Worker. A failed later step does not roll back a migration or deployment that already succeeded, so inspect each stage in Actions.
 
-## Worker secrets
-The automatic deploy job validates that all three Telegram Actions secrets exist, but does not rewrite them on each code push. The separate sync-secrets action uses the compatible Wrangler secret put command. Each secret put creates and immediately deploys a Worker version. A manual setup/rotation run therefore makes three successive secret-only versions of the existing code; after the run, all three values are present.
+### Secret synchronization
 
-After adding the four GitHub Actions secrets for the first time, choose sync-secrets once. Subsequent code deployments do not rewrite these values. Changing a GitHub secret alone does not update the Worker; run sync-secrets after rotating a secret.
+The `workflow_dispatch` action `sync-secrets` updates the three Telegram Worker secrets without deploying application code or applying migrations. A GitHub secret change alone does not rotate the value stored in Cloudflare; run this action after rotating one.
 
-## Telegram webhook
-After a successful application deployment, the workflow configures the webhook automatically:
-- If Telegram already has a valid HTTPS webhook URL ending in /telegram, that URL is preserved (including a custom domain).
-- Otherwise, the workflow discovers the account's Workers subdomain and uses https://email.<account-subdomain>.workers.dev/telegram.
-- For a custom endpoint or an account where workers.dev is disabled, use workflow_dispatch → deploy and provide the full HTTPS webhook URL ending in /telegram in the optional webhook_url input.
-- The workflow uses TELEGRAM_WEBHOOK_SECRET and allowed_updates [message, callback_query]. It does not discard pending updates.
-- The job verifies the URL returned by getWebhookInfo.
+### Email Routing
 
-The Cloudflare API Token must be allowed to read Workers subdomain metadata if automatic workers.dev URL discovery is needed. The workflow never prints the bot token or webhook secret.
+The receiving domain must be configured in Cloudflare Email Routing and directed to Worker `email`. This setting is not created by the GitHub Actions workflow. Verify the dashboard rule and DNS before expecting inbound mail.
 
-## Email Routing
-The receiving domain must route to the Worker email in the Cloudflare dashboard (Email Routing → Routing rules → Catch-all / custom address → Send to Worker). This cannot be verified from the repository; confirm the rule exists and points at Worker email before expecting inbound mail.
+## Verification boundaries
 
-## Account ID and Worker name
-Keep the existing account ID and name = email in wrangler.toml. Only CLOUDFLARE_API_TOKEN is needed as Cloudflare authentication secret in GitHub Actions; Wrangler reads account ID from project config.
+A successful Wrangler deployment proves that Cloudflare accepted the Worker deployment. It does not by itself prove that Email Routing, Telegram credentials, user approval or end-to-end delivery work. Test `/health`, `/start` and a real inbound message only with the account owner's approval.
 
-## D1 migrations
-Never edit an applied migration. Add numbered, forward-only, backward-compatible migrations. The workflow runs:
-    wrangler d1 migrations apply tempmail-cfw --remote
-before deploying code. The API Token therefore needs D1 edit permission. Destructive migrations require owner approval and a backup/rollback plan.
-
-## Verification
-Inspect workflow result, migration step, Worker deployment step, webhook configuration step, Worker name and commit SHA. Wrangler success does not prove Email Routing or end-to-end user behavior. After deployment, test /start with the real bot and inspect Worker logs if it does not respond.
-
-## Safety
-Production deploys only from main. Pull requests/forks never receive production secrets. Do not use pull_request_target for secret-bearing deployment. Serialize deploys. Automated webhook setup configures delivery but does not send test messages to users.
+*Built with care by MHDLabs.*
