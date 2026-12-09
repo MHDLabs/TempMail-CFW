@@ -54,7 +54,9 @@ Commands: /admin, /users, /domains, /stats, /status, /adduser, /user. User appro
 - Transient D1/Telegram failures during ingestion are never converted into permanent SMTP rejection: the handler throws so Cloudflare returns a temporary 4xx and the sender retries.
 
 ## Out of scope
-Standalone web panel, Telegram Mini App, public REST API product surface, public registration, multiple admins, R2, public object URLs, outbound SMTP/IMAP, mandatory AI, Durable Objects/Queues/Vectorize, exactly-once Telegram delivery.
+For v0.2.0: standalone web panel, Telegram Mini App, public REST API product surface, public registration, multiple admins, R2, public object URLs, outbound SMTP/IMAP, mandatory AI, Durable Objects/Queues/Vectorize, exactly-once Telegram delivery.
+
+A separate standalone web panel outside Telegram is planned as a post-release phase. It is not part of v0.2.0; its scope, authentication, API boundary and architecture must be designed independently before implementation. The retired React panel and REST API are not a starting point.
 
 ## Implemented defaults (admin-editable in D1 `settings`; env vars are seed/fallback only)
 | Setting | Value |
