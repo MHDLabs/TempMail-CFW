@@ -23,9 +23,17 @@ export interface ParsedEmail {
 
 const DEFAULT_MAX_ATTACHMENTS = 20;
 
+export class PayloadTooLargeError extends Error {
+  constructor() {
+    super("PAYLOAD_TOO_LARGE");
+    this.name = "PayloadTooLargeError";
+  }
+}
+
 /**
  * Read a bounded number of bytes from a stream.
- * Throws if stream exceeds maxBytes.
+ * Throws PayloadTooLargeError only when the configured byte limit is exceeded;
+ * underlying stream errors are allowed to propagate as transient failures.
  */
 export async function readStreamBounded(
   stream: ReadableStream,
@@ -41,7 +49,7 @@ export async function readStreamBounded(
       if (!value) continue;
       total += value.byteLength;
       if (total > maxBytes) {
-        throw new Error("PAYLOAD_TOO_LARGE");
+        throw new PayloadTooLargeError();
       }
       chunks.push(value);
     }

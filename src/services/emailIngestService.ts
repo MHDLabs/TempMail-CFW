@@ -1,6 +1,6 @@
 import { loadSettings } from "../config";
 import { validateAttachment } from "../email/attachments";
-import { parseMime, readStreamBounded } from "../email/parse";
+import { parseMime, PayloadTooLargeError, readStreamBounded } from "../email/parse";
 import { sanitizeHtml } from "../email/sanitizeHtml";
 import { findInboxByAddress } from "../repositories/inboxRepo";
 import {
@@ -130,9 +130,14 @@ export async function ingestEmail(
   let raw: ArrayBuffer;
   try {
     raw = await readStreamBounded(message.raw, settings.maxMessageSizeBytes);
-  } catch {
-    message.setReject("Message too large");
-    return { status: "rejected", reason: "too_large" };
+  } catch (err) {
+    if (err instanceof PayloadTooLargeError) {
+      message.setReject("Message too large");
+      return { status: "rejected", reason: "too_large" };
+    }
+    throw new TransientIngestError(
+      `raw message stream failed: ${err instanceof Error ? err.message : "unknown"}`,
+    );
   }
 
   let parsed;

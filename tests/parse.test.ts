@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseMime } from "../src/email/parse";
+import { parseMime, PayloadTooLargeError, readStreamBounded } from "../src/email/parse";
 
 function mime(text: string): ArrayBuffer {
   return new TextEncoder().encode(text).buffer;
@@ -37,6 +37,15 @@ const MULTIPART = [
 ].join("\r\n");
 
 describe("parseMime", () => {
+  it("distinguishes an oversized stream from an underlying stream failure", async () => {
+    const oversized = new ReadableStream<Uint8Array>({
+      start(controller) { controller.enqueue(new Uint8Array(8)); controller.close(); },
+    });
+    await expect(readStreamBounded(oversized, 4)).rejects.toBeInstanceOf(PayloadTooLargeError);
+    const broken = new ReadableStream<Uint8Array>({ pull() { throw new Error("temporary stream failure"); } });
+    await expect(readStreamBounded(broken, 1024)).rejects.toThrow("temporary stream failure");
+  });
+
   it("parses headers, body, and Message-ID", async () => {
     const parsed = await parseMime(mime(SIMPLE), { maxAttachmentSizeBytes: 524_288 });
     expect(parsed.messageId).toBe("<mid-1@example.org>");
