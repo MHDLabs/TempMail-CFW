@@ -1,0 +1,12 @@
+name = "tempmail-cfw"
+main = "worker.js"
+compatibility_date = "2026-09-10"
+compatibility_flags = ["nodejs_compat"]
+
+# Manual-install helper. Replace the placeholder with the D1 UUID from
+# your own Cloudflare account before running migrations.
+[[d1_databases]]
+binding = "DB"
+database_name = "tempmail-cfw"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
