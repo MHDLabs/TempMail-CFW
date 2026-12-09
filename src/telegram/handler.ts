@@ -1201,6 +1201,9 @@ async function handleCallback(ctx: Ctx, query: Record<string, unknown>): Promise
     outcome = { screen: fallback, answer: errorScreenText(actor.lang, err), alert: true };
   }
 
+  // Acknowledge the callback before potentially slow dashboard edits/replacements.
+  await answer(outcome.answer, outcome.alert ?? false);
+
   if (chatId !== undefined && messageId !== undefined) {
     const renderedScreen = await withDashboardClose(ctx, actor, outcome.screen);
     const state = await getUiState(ctx.env, actor.user.telegram_id);
@@ -1216,7 +1219,6 @@ async function handleCallback(ctx: Ctx, query: Record<string, unknown>): Promise
   } else if (chatId !== undefined) {
     await showDashboard(ctx, chatId, actor, outcome.screen);
   }
-  await answer(outcome.answer, outcome.alert ?? false);
 }
 
 async function dispatchCallback(
