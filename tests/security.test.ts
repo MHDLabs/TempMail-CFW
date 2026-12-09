@@ -4,6 +4,8 @@ import type { Env } from "../src/types/env";
 import { fakeEnv } from "./helpers/fakeDb";
 import { messageUpdate } from "./helpers/fakeTelegram";
 import { seedInbox, seedUser } from "./helpers/seed";
+import { deleteUser } from "../src/repositories/usersRepo";
+import { getDb } from "../src/storage/d1";
 
 function env(overrides: Record<string, unknown> = {}): Env {
   return fakeEnv(overrides) as unknown as Env;
@@ -47,6 +49,27 @@ function stubTelegramFetch() {
 
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+describe("account data deletion", () => {
+  it("deletes every inbox for a user, including records beyond the first 200", async () => {
+    const e = env();
+    await seedUser(e, 100, "approved");
+    for (let i = 0; i < 205; i += 1) {
+      await seedInbox(e, 100, `box${i}@example.com`);
+    }
+    await deleteUser(e, 100);
+    const remaining = await getDb(e)
+      .prepare("SELECT COUNT(*) AS c FROM inboxes WHERE user_id = ?")
+      .bind(100)
+      .first<{ c: number }>();
+    const user = await getDb(e)
+      .prepare("SELECT telegram_id FROM users WHERE telegram_id = ?")
+      .bind(100)
+      .first();
+    expect(remaining?.c).toBe(0);
+    expect(user).toBeNull();
+  });
 });
 
 describe("fetch handler — webhook security", () => {
