@@ -10,7 +10,7 @@ on:
       - "package.json"
       - "package-lock.json"
       - "tsconfig.json"
-      - "wrangler.toml"
+      - "wrangler.production.toml"
       - ".github/workflows/deploy.yml"
   workflow_dispatch:
     inputs:
@@ -36,7 +36,7 @@ concurrency:
 
 jobs:
   deploy:
-    if: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.action == 'deploy') }}
+    if: ${{ github.repository == 'MHDLabs/TempMail-CFW' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.action == 'deploy')) }}
     name: Verify and deploy email Worker
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -69,7 +69,7 @@ jobs:
         run: npm run format:check
 
       - name: Worker dry-run
-        run: npx wrangler deploy --dry-run
+        run: npx wrangler deploy --config wrangler.production.toml --dry-run
 
       - name: Validate required deployment secrets
         run: |
@@ -92,7 +92,7 @@ jobs:
           # The production database already contains every column introduced by
           # 0002_d1_content.sql, but its Wrangler ledger did not record that
           # migration. Verify the complete schema before recording it as satisfied.
-          npx wrangler d1 execute tempmail-cfw --remote --command "
+          npx wrangler d1 execute tempmail-cfw --remote --config wrangler.production.toml --command "
             INSERT INTO d1_migrations (name, applied_at)
             SELECT '0002_d1_content.sql', datetime('now')
             WHERE NOT EXISTS (
@@ -108,7 +108,7 @@ jobs:
             ) = 3;
           "
 
-          LEDGER_CHECK="$(npx wrangler d1 execute tempmail-cfw --remote --command "
+          LEDGER_CHECK="$(npx wrangler d1 execute tempmail-cfw --remote --config wrangler.production.toml --command "
             SELECT CASE WHEN EXISTS (
               SELECT 1 FROM d1_migrations WHERE name = '0002_d1_content.sql'
             ) THEN 'ok' ELSE 'missing' END AS migration_status;
@@ -120,7 +120,7 @@ jobs:
           echo "Verified: 0002_d1_content.sql schema already exists; migration ledger reconciled."
 
       - name: Apply pending D1 migrations
-        run: npx wrangler d1 migrations apply tempmail-cfw --remote
+        run: npx wrangler d1 migrations apply tempmail-cfw --remote --config wrangler.production.toml
 
       - name: Deploy existing Worker
         run: npx wrangler deploy --config wrangler.production.toml --name email
@@ -142,9 +142,9 @@ jobs:
           elif [[ "$CURRENT_URL" =~ ^https://[^[:space:]]+/telegram$ ]]; then
             WEBHOOK_URL="$CURRENT_URL"
           else
-            ACCOUNT_ID="$(awk -F'"' '/^account_id = / { print $2; exit }' wrangler.toml)"
+            ACCOUNT_ID="$(awk -F'"' '/^account_id = / { print $2; exit }' wrangler.production.toml)"
             if [ -z "$ACCOUNT_ID" ]; then
-              echo "::error::Could not read account_id from wrangler.toml."
+              echo "::error::Could not read account_id from wrangler.production.toml."
               exit 1
             fi
 
@@ -187,7 +187,7 @@ jobs:
           echo "Telegram webhook is registered and verified for $WEBHOOK_URL."
 
   sync-secrets:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.action == 'sync-secrets' }}
+    if: ${{ github.repository == 'MHDLabs/TempMail-CFW' && github.event_name == 'workflow_dispatch' && inputs.action == 'sync-secrets' }}
     name: Provision or rotate Telegram Worker secrets
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -224,10 +224,10 @@ jobs:
           fi
 
       - name: Sync bot token to existing Worker
-        run: printf '%s' "$TELEGRAM_BOT_TOKEN" | npx wrangler secret put TELEGRAM_BOT_TOKEN --name email
+        run: printf '%s' "$TELEGRAM_BOT_TOKEN" | npx wrangler secret put TELEGRAM_BOT_TOKEN --name email --config wrangler.production.toml
 
       - name: Sync administrator ID to existing Worker
-        run: printf '%s' "$TELEGRAM_ADMIN_ID" | npx wrangler secret put TELEGRAM_ADMIN_ID --name email
+        run: printf '%s' "$TELEGRAM_ADMIN_ID" | npx wrangler secret put TELEGRAM_ADMIN_ID --name email --config wrangler.production.toml
 
       - name: Sync webhook secret to existing Worker
-        run: printf '%s' "$TELEGRAM_WEBHOOK_SECRET" | npx wrangler secret put TELEGRAM_WEBHOOK_SECRET --name email
+        run: printf '%s' "$TELEGRAM_WEBHOOK_SECRET" | npx wrangler secret put TELEGRAM_WEBHOOK_SECRET --name email --config wrangler.production.toml
