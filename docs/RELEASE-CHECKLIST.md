@@ -34,7 +34,7 @@ No Release or tag is created by ordinary pushes to `main`. Do not test the relea
 
 - [ ] Confirm the Release points to the intended tag and commit.
 - [ ] Download and verify all three assets.
-- [ ] Inspect the ZIP: it must contain `worker.js`, all migrations and the manual installation guide.
+- [ ] Inspect the ZIP: it must contain `worker.js`, all migrations, `wrangler.install.toml` and the manual installation guide.
 - [ ] Confirm the Worker bundle contains no secrets, account identifiers or production D1 identifiers.
 - [ ] Test the manual install procedure in a separate Cloudflare account/database before recommending it to others.
 - [ ] Keep production deployment verification separate from the GitHub Release build.
