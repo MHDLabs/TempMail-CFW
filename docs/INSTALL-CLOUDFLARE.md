@@ -45,7 +45,7 @@ Review the migration list and confirm 0001–0005 are recorded. Wrangler maintai
    - D1 database: the database created in step 2.
 7. Save and deploy.
 
-The bundle does not create bindings automatically. The binding name must be exactly `DB`. The install config is only for migration tracking; do not use it to deploy the Worker from Wrangler unless you have completed all dashboard settings below.
+The bundle does not create bindings automatically. The binding name must be exactly `DB`. The install config is only for migration tracking. This guide deploys the Worker through the Dashboard editor, not through Wrangler.
 
 ## 4. Configure Worker variables and secrets
 
