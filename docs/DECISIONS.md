@@ -24,7 +24,7 @@ Accepted decisions that implementation must not silently reverse.
 | D-018 | Attachment failures retry and support manual resend |
 | D-019 | Production Worker remains named email |
 | D-020 | GitHub Actions deploys runtime changes pushed to main |
-| D-021 | One Cloudflare API Token secret; account ID stays in wrangler.toml |
+| D-021 | One Cloudflare API Token secret; production account ID is isolated in wrangler.production.toml |
 | D-022 | Bot token, admin ID and webhook secret are GitHub Actions secrets synchronized to Worker secrets |
 | D-023 | Drop Hono/KV/AI/assets entirely; plain fetch handler. D1 is the only store |
 | D-024 | Rich Messages via verified `html` mode + InlineKeyboardMarkup actions; standard `sendMessage` fallback on rich failure; no speculative block JSON, no drafts/widgets |
@@ -40,10 +40,16 @@ Accepted decisions that implementation must not silently reverse.
 | D-034 | `postal-mime` pinned to >= 4.2.1: versions < 4.2.1 carry CVE-2026-125756 (High, sender spoofing via address-parser truncation) and CVE-2026-124016 (Medium, algorithmic-complexity DoS via nested multipart). The parser handles untrusted inbound mail, so this is a production-security floor, not a cosmetic bump |
 
 ## Implemented operational defaults
-The numeric limits in PRODUCT.md are the implemented, admin-editable values (D-032). Env vars in `wrangler.toml` seed them; D1 `settings` rows win. `loadSettings` clamps min ≤ default ≤ max defensively.
+The numeric limits in PRODUCT.md are the implemented, admin-editable values (D-032). Env vars in portable `wrangler.toml` seed them; D1 `settings` rows win. `loadSettings` clamps min ≤ default ≤ max defensively.
 
 ## Compatibility and migration
 The legacy REST/web implementation was removed on 2026-12-08 (React SPA, Hono routes, panel-password/session auth, KV/AI bindings, static assets). No in-repository consumers of the old HTTP routes existed (no frontend or client code referenced them besides the deleted `web/` app itself). No compatibility shim was retained: the HTTP surface is `POST /telegram` and `GET /health` only. Whether an *external* consumer used the old routes cannot be determined from the repository; the removal is a deliberate, documented break (see docs/API-COMPATIBILITY.md). The owner should confirm no external integration depended on the old routes before relying on the removal in production. Historical migrations 0001/0002 were never edited; 0003 is additive only.
 
 ## Change policy
 Reversing an accepted decision requires an explicit owner decision and an update to this file before implementation.
+
+
+## Deployment configuration decision (2026-12-09)
+- Portable `wrangler.toml` omits the account ID and D1 database ID so each installation provisions its own resources.
+- `wrangler.production.toml` retains the MHDLabs production Worker/database identity and is used only by the canonical repository's guarded production workflow.
+- `wrangler.build.toml` contains a dummy D1 UUID for dry-run bundling only; it must never be deployed.
