@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 — Telegram-first implementation and production hardening (2026-12-09)
+## 0.2.0: Telegram-first implementation and production hardening (2026-12-09)
 
 ### Implemented
 - Telegram-only interface: webhook with secret-token verification, update deduplication, private-chat-only handling and typed Bot API transport.
