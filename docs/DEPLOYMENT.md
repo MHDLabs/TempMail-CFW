@@ -17,6 +17,8 @@ Neither path supplies Telegram credentials, your domain, Email Routing configura
 
 The button requires this repository to remain public. Cloudflare clones the repository into your GitHub account and uses Workers Builds to build and deploy it. The portable `wrangler.toml` deliberately contains no MHDLabs account ID or production D1 identifier. Its D1 binding contains an all-zero placeholder `database_id`; Cloudflare replaces that placeholder with a newly provisioned D1 ID in the clone.
 
+Workers Builds detects the repository's `build` and `deploy` scripts. Keep the detected deploy command as `npm run deploy`: it applies D1 migrations through the `DB` binding before running `wrangler deploy`. Replacing it with a bare `wrangler deploy` skips the migration step.
+
 After the initial deployment:
 
 1. Open the Worker in Cloudflare Dashboard.
