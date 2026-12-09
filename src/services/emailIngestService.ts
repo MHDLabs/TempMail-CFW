@@ -50,6 +50,11 @@ async function sha256Hex(input: string): Promise<string> {
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+async function sha256BufferHex(input: ArrayBuffer): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", input);
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 /**
  * Ingest one Cloudflare Email Routing message.
  *
@@ -185,8 +190,25 @@ export async function ingestEmail(
   // Computed after slot reservation so a duplicate still releases its slot.
   let dedupHash: string | null = null;
   if (!parsed.messageId) {
+    const attachmentFingerprints = await Promise.all(
+      parsed.attachments.map(async (attachment) =>
+        [
+          attachment.filename,
+          attachment.contentType,
+          attachment.size,
+          await sha256BufferHex(attachment.content),
+        ].join(":"),
+      ),
+    );
     dedupHash = await sha256Hex(
-      `${parsed.from}\n${parsed.subject}\n${parsed.date ?? ""}\n${(parsed.text || "").slice(0, 2000)}`,
+      [
+        parsed.from,
+        parsed.subject,
+        parsed.date ?? "",
+        (parsed.text || "").slice(0, 2000),
+        `skipped:${parsed.skippedAttachmentCount}`,
+        ...attachmentFingerprints,
+      ].join("\n"),
     );
     let dup;
     try {

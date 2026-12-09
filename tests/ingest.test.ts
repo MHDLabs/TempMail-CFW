@@ -166,6 +166,33 @@ describe("ingestEmail", () => {
     expect(second.status).toBe("duplicate");
   });
 
+  it("does not deduplicate messages with different attachments when Message-ID is absent", async () => {
+    const { e, settings } = await setup();
+    const make = (attachmentText: string) =>
+      [
+        "From: sender@example.org",
+        "To: abc@example.com",
+        "Subject: same",
+        "MIME-Version: 1.0",
+        'Content-Type: multipart/mixed; boundary="D"',
+        "",
+        "--D",
+        "Content-Type: text/plain",
+        "",
+        "same body",
+        "--D",
+        'Content-Type: text/plain; name="note.txt"',
+        'Content-Disposition: attachment; filename="note.txt"',
+        "",
+        attachmentText,
+        "--D--",
+      ].join("\r\n");
+    const first = await ingestEmail(emailMessage("abc@example.com", make("alpha")), e, settings);
+    const second = await ingestEmail(emailMessage("abc@example.com", make("bravo")), e, settings);
+    expect(first.status).toBe("stored");
+    expect(second.status).toBe("stored");
+  });
+
   it("throws a transient error (never setReject) when D1 fails after validation", async () => {
     const { e, settings } = await setup();
     const db = e.DB as unknown as { failWith: Error | null };
