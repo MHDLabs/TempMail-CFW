@@ -247,8 +247,7 @@ describe("processOutbox attachment delivery", () => {
     expect((await findOutboxById(e, attRowId))?.status).toBe("done");
   });
 
-  // prettier-ignore
-  it("does not deliver attachments for disabled inboxes", async () => {
+    it("does not deliver attachments for disabled inboxes", async () => {
     const { e, settings, inboxId, message } = await setupAttachment();
     const api = new FakeTelegramApi();
     await getDb(e)
@@ -266,11 +265,13 @@ describe("processOutbox attachment delivery", () => {
     expect((await findOutboxById(e, rowId))?.status).toBe("done");
   });
 
-  // prettier-ignore
-  it("marks an attachment skipped when its inbox is disabled", async () => {
+    it("marks an attachment skipped when its inbox is disabled", async () => {
     const { e, settings, inboxId, message } = await setupAttachment();
     const api = new FakeTelegramApi();
-    await getDb(e).prepare("UPDATE inboxes SET status = 'disabled' WHERE id = ?").bind(inboxId).run();
+    await getDb(e)
+      .prepare("UPDATE inboxes SET status = 'disabled' WHERE id = ?")
+      .bind(inboxId)
+      .run();
     const rowId = await enqueue(e, "attachment", {
       messageId: message.id,
       inboxId,
@@ -290,7 +291,10 @@ describe("processOutbox attachment delivery", () => {
   it("fails an attachment whose bytes expired before delivery", async () => {
     const { e, settings, inboxId, message } = await setupAttachment();
     const api = new FakeTelegramApi();
-    await getDb(e).prepare("UPDATE attachments SET data = NULL WHERE id = ?").bind("att-1").run();
+    await getDb(e)
+      .prepare("UPDATE attachments SET data = NULL WHERE id = ?")
+      .bind("att-1")
+      .run();
     const attRowId = await enqueue(e, "attachment", {
       messageId: message.id,
       inboxId,
@@ -306,13 +310,21 @@ describe("processOutbox attachment delivery", () => {
     expect(att?.status).toBe("failed");
   });
 
-  it("prevents a stale lease owner from completing a reclaimed row", async () => {
+  it(
+    "prevents a stale lease owner from completing a reclaimed row",
+    async () => {
     const { e, inboxId, message } = await setup();
     const rowId = await enqueue(e, "notify", { messageId: message.id, inboxId });
     const firstToken = "worker-a";
     const secondToken = "worker-b";
     expect(
-      await tryClaimRow(e, rowId, new Date(Date.parse(NOW) + 1000).toISOString(), NOW, firstToken),
+      await tryClaimRow(
+        e,
+        rowId,
+        new Date(Date.parse(NOW) + 1000).toISOString(),
+        NOW,
+        firstToken,
+      ),
     ).toBe(true);
     const reclaimedAt = new Date(Date.parse(NOW) + 2000).toISOString();
     expect(

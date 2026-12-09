@@ -87,7 +87,6 @@ export async function tryClaimRow(
   return changes > 0;
 }
 
-// prettier-ignore
 export async function markOutboxDone(
   env: Env,
   id: string,
@@ -103,7 +102,6 @@ export async function markOutboxDone(
     .run();
 }
 
-// prettier-ignore
 export async function markOutboxRetry(
   env: Env,
   id: string,
@@ -122,7 +120,6 @@ export async function markOutboxRetry(
     .run();
 }
 
-// prettier-ignore
 export async function markOutboxFailed(
   env: Env,
   id: string,
