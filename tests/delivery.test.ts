@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { loadSettings } from "../src/config";
 import { getDb } from "../src/storage/d1";
 import { backoffDelaySeconds, processOutbox } from "../src/services/deliveryService";
-import { enqueueOutbox, findOutboxById } from "../src/repositories/outboxRepo";
+import { enqueueOutbox, findOutboxById, markOutboxDone, tryClaimRow } from "../src/repositories/outboxRepo";
 import { insertAttachment, insertMessage } from "../src/repositories/messageRepo";
 import { TelegramPermanentError, TelegramRetryableError } from "../src/telegram/api";
 import type { AttachmentRow, Env, MessageRow } from "../src/types/env";
@@ -294,6 +294,31 @@ describe("processOutbox attachment delivery", () => {
       .bind("att-1")
       .first<{ status: string }>();
     expect(att?.status).toBe("failed");
+  });
+
+  it("prevents a stale lease owner from completing a reclaimed row", async () => {
+    const { e, inboxId, message } = await setup();
+    const rowId = await enqueue(e, "notify", { messageId: message.id, inboxId });
+    const firstToken = "worker-a";
+    const secondToken = "worker-b";
+    expect(
+      await tryClaimRow(e, rowId, new Date(Date.parse(NOW) + 1000).toISOString(), NOW, firstToken),
+    ).toBe(true);
+    const reclaimedAt = new Date(Date.parse(NOW) + 2000).toISOString();
+    expect(
+      await tryClaimRow(
+        e,
+        rowId,
+        new Date(Date.parse(NOW) + 3000).toISOString(),
+        reclaimedAt,
+        secondToken,
+      ),
+    ).toBe(true);
+    await markOutboxDone(e, rowId, reclaimedAt, firstToken);
+    expect((await findOutboxById(e, rowId))?.status).toBe("processing");
+    expect((await findOutboxById(e, rowId))?.lease_token).toBe(secondToken);
+    await markOutboxDone(e, rowId, reclaimedAt, secondToken);
+    expect((await findOutboxById(e, rowId))?.status).toBe("done");
   });
 
   it("a crashed worker's leased row is reclaimed only after the lease expires", async () => {
