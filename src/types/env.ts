@@ -156,6 +156,7 @@ export interface OutboxRow {
   attempts: number;
   next_attempt_at: string;
   leased_until: string | null;
+  lease_token: string | null;
   error: string | null;
   created_at: string;
   updated_at: string;

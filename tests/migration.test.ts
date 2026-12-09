@@ -44,6 +44,7 @@ describe("migrations on a disposable database", () => {
     expect(report.columns["inboxes"]).toContain("user_id");
     expect(report.columns["inboxes"]).toContain("status");
     expect(report.columns["inboxes"]).toContain("display_name");
+    expect(report.columns["notification_outbox"]).toContain("lease_token");
     expect(report.columns["domains"]).toContain("is_active");
     expect(report.columns["messages"]).toContain("dedup_hash");
     expect(report.columns["messages"]).toContain("skipped_attachments");
@@ -67,5 +68,6 @@ describe("migrations on a disposable database", () => {
     expect(report.probes["reapply0001Ok"]).toBe(true);
     expect(report.probes["reapply0003Throws"]).toBe(true);
     expect(report.probes["reapply0004Throws"]).toBe(true);
+    expect(report.probes["reapply0005Throws"]).toBe(true);
   });
 });
