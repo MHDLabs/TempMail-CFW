@@ -26,10 +26,10 @@ In Cloudflare Dashboard, open **Workers & Pages → D1 SQL Database** and create
 
 Edit `wrangler.install.toml` and replace the all-zero `database_id` with your own D1 UUID. Then authenticate Wrangler and apply migrations in order:
 
-\`\`\`sh
+```sh
 npx wrangler@3.114.17 login
 npx wrangler@3.114.17 d1 migrations apply tempmail-cfw --remote --config wrangler.install.toml
-\`\`\`
+```
 
 Review the migration list and confirm 0001–0005 are recorded. Wrangler maintains the `d1_migrations` ledger; do not apply these SQL files manually through the Console if you intend to use Wrangler migration tracking later. Stop if any migration fails; do not skip or reorder migrations.
 
