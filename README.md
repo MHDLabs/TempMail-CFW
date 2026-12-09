@@ -87,6 +87,6 @@ npm run build
 
 ## License
 
-MIT — MHDLabs
+MIT · MHDLabs
 
 *Built with care by MHDLabs.*
