@@ -13,6 +13,7 @@ import {
   findInboxByAddress,
   findInboxById,
   listOwnedInboxes,
+  searchOwnedInboxes,
   purgeInbox,
 } from "../repositories/inboxRepo";
 import {
@@ -612,27 +613,20 @@ async function inboxSearchResultsScreen(
   query: string,
   page: number,
 ): Promise<Screen> {
-  const inboxes = await listOwnedInboxes(ctx.env, actor.user.telegram_id, {
-    limit: 500,
-    offset: 0,
-  });
-  const normalized = query.toLocaleLowerCase();
-  const matches = inboxes.filter(
-    (inbox) =>
-      (inbox.display_name ?? "").toLocaleLowerCase().includes(normalized) ||
-      inbox.address.toLocaleLowerCase().includes(normalized),
-  );
   const offset = page * PAGE_SIZE;
-  const pageRows = matches.slice(offset, offset + PAGE_SIZE + 1);
-  const hasMore = pageRows.length > PAGE_SIZE;
+  const result = await searchOwnedInboxes(ctx.env, actor.user.telegram_id, query, {
+    limit: PAGE_SIZE + 1,
+    offset,
+  });
+  const hasMore = result.rows.length > PAGE_SIZE;
   return Screens.buildInboxListScreen(
     ctx.env,
     actor.lang,
     actor.user.telegram_id,
-    pageRows.slice(0, PAGE_SIZE),
+    result.rows.slice(0, PAGE_SIZE),
     page,
     hasMore,
-    { searchQuery: query, searchCount: matches.length },
+    { searchQuery: query, searchCount: result.total },
   );
 }
 
