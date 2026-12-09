@@ -114,7 +114,7 @@ async function handleDeliveryError(
     return "failed";
   }
   if (attempts >= settings.maxDeliveryAttempts) {
-    await markOutboxFailed(env, row.id, attempts, errorText, nowIso);
+    await markOutboxFailed(env, row.id, attempts, errorText, nowIso, leaseToken);
     if (row.kind === "attachment" && row.attachment_id) {
       await markAttachmentFailed(env, row.attachment_id, errorText, attempts);
     }
