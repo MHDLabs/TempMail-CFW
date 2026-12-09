@@ -37,12 +37,13 @@ Review the migration list and confirm 0001–0005 are recorded. Wrangler maintai
 
 1. Open **Workers & Pages → Create application → Create Worker**.
 2. Give it a name, for example `tempmail-cfw`.
-3. Open the Worker editor (**Edit code**).
-4. Replace the starter script with the complete contents of `worker.js`.
-5. Add a D1 binding under **Settings → Bindings**:
+3. In the Worker's compatibility settings, set compatibility date to `2026-09-10` and enable the `nodejs_compat` flag. The Dashboard wording may vary.
+4. Open the Worker editor (**Edit code**).
+5. Replace the starter script with the complete contents of `worker.js`.
+6. Add a D1 binding under **Settings → Bindings**:
    - Variable name: `DB`
    - D1 database: the database created in step 2.
-6. Save and deploy.
+7. Save and deploy.
 
 The bundle does not create bindings automatically. The binding name must be exactly `DB`. The install config is only for migration tracking; do not use it to deploy the Worker from Wrangler unless you have completed all dashboard settings below.
 
