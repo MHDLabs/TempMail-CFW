@@ -51,6 +51,6 @@ Reversing an accepted decision requires an explicit owner decision and an update
 
 
 ## Deployment configuration decision (2026-12-09)
-- Portable `wrangler.toml` omits the account ID and D1 database ID so each installation provisions its own resources.
+- Portable `wrangler.toml` omits the account ID and uses an all-zero D1 placeholder that Cloudflare replaces when provisioning each installation.
 - `wrangler.production.toml` retains the MHDLabs production Worker/database identity and is used only by the canonical repository's guarded production workflow.
 - `wrangler.build.toml` contains a dummy D1 UUID for dry-run bundling only; it must never be deployed.
