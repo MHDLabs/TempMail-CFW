@@ -140,27 +140,6 @@ export async function listOwnedInboxes(
   env: Env,
   userId: number,
   opts: { limit: number; offset: number },
-): Promise<InboxRow[]> {");
-  const pattern = `%${escaped}%`;
-  const where =
-    "user_id = ? AND (lower(COALESCE(display_name, '')) LIKE ? ESCAPE '\\\\' OR lower(address) LIKE ? ESCAPE '\\\\')";
-  const [rows, count] = await Promise.all([
-    db
-      .prepare(`SELECT ${INBOX_COLS} FROM inboxes WHERE ${where} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`)
-      .bind(userId, pattern, pattern, opts.limit, opts.offset)
-      .all<InboxRow>(),
-    db
-      .prepare(`SELECT COUNT(*) AS c FROM inboxes WHERE ${where}`)
-      .bind(userId, pattern, pattern)
-      .first<{ c: number }>(),
-  ]);
-  return { rows: rows.results ?? [], total: count?.c ?? 0 };
-}
-
-export async function listOwnedInboxes(
-  env: Env,
-  userId: number,
-  opts: { limit: number; offset: number },
 ): Promise<InboxRow[]> {
   const db = getDb(env);
   const res = await db
