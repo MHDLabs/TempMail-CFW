@@ -17,7 +17,7 @@ npm run check
 npm run build
 ```
 
-`npm run build` runs Wrangler's dry-run bundler using the portable `wrangler.toml` and writes output to `dist/`. It does not deploy. The Release workflow uses this same portable configuration to produce the single-file `worker.js` artifact.
+`npm run build` runs Wrangler's dry-run bundler using `wrangler.build.toml` and writes output to `dist/`. This build-only config contains a dummy D1 UUID and must never be deployed. It does not deploy. The Release workflow uses the same build-only config to produce the single-file `worker.js` artifact.
 
 For local Worker development, use `wrangler dev`. Add local-only values to `.dev.vars`; never commit it.
 
