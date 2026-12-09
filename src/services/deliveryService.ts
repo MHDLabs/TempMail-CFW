@@ -72,7 +72,8 @@ export async function processOutbox(
     const rowNowMs = nowMs ?? Date.now();
     const rowNowIso = new Date(rowNowMs).toISOString();
     const leasedUntil = new Date(rowNowMs + leaseSeconds * 1000).toISOString();
-    const claimed = await tryClaimRow(env, row.id, leasedUntil, rowNowIso);
+    const leaseToken = crypto.randomUUID();
+    const claimed = await tryClaimRow(env, row.id, leasedUntil, rowNowIso, leaseToken);
     if (!claimed) continue;
     stats.claimed += 1;
     try {
@@ -81,10 +82,10 @@ export async function processOutbox(
       } else {
         await deliverAttachment(env, api, settings, row, rowNowMs);
       }
-      await markOutboxDone(env, row.id, new Date().toISOString());
+      await markOutboxDone(env, row.id, new Date().toISOString(), leaseToken);
       stats.done += 1;
     } catch (err) {
-      const outcome = await handleDeliveryError(env, row, err, settings, rowNowMs);
+      const outcome = await handleDeliveryError(env, row, err, settings, rowNowMs, leaseToken);
       if (outcome === "retried") stats.retried += 1;
       else stats.failed += 1;
     }
@@ -99,12 +100,13 @@ async function handleDeliveryError(
   err: unknown,
   settings: Settings,
   nowMs: number,
+  leaseToken: string,
 ): Promise<"retried" | "failed"> {
   const errorText = err instanceof Error ? err.message : "unknown delivery error";
   const attempts = row.attempts + 1;
   const nowIso = new Date().toISOString();
   if (err instanceof TelegramPermanentError) {
-    await markOutboxFailed(env, row.id, attempts, errorText, nowIso);
+    await markOutboxFailed(env, row.id, attempts, errorText, nowIso, leaseToken);
     if (row.kind === "attachment" && row.attachment_id) {
       await markAttachmentFailed(env, row.attachment_id, errorText, attempts);
     }
@@ -128,6 +130,7 @@ async function handleDeliveryError(
     new Date(nowMs + delay * 1000).toISOString(),
     errorText,
     nowIso,
+    leaseToken,
   );
   return "retried";
 }
