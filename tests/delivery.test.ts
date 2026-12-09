@@ -240,6 +240,7 @@ describe("processOutbox attachment delivery", () => {
     expect((await findOutboxById(e, attRowId))?.status).toBe("done");
   });
 
+  // prettier-ignore
   it("does not deliver attachments for disabled inboxes", async () => {
     const { e, settings, inboxId, message } = await setupAttachment();
     const api = new FakeTelegramApi();

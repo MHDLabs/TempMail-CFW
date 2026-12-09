@@ -53,6 +53,7 @@ export interface ProcessOutboxStats {
   failed: number;
 }
 
+// prettier-ignore
 export async function processOutbox(
   env: Env,
   api: TelegramApi,
@@ -90,6 +91,7 @@ export async function processOutbox(
   return stats;
 }
 
+// prettier-ignore
 async function handleDeliveryError(
   env: Env,
   row: { id: string; attempts: number; kind: string; attachment_id: string | null },
@@ -168,6 +170,7 @@ async function deliverNotify(
   await sendScreen(api, row.chat_id, screen);
 }
 
+// prettier-ignore
 async function deliverAttachment(
   env: Env,
   api: TelegramApi,
