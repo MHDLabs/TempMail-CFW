@@ -606,6 +606,7 @@ async function inboxListScreen(ctx: Ctx, actor: Actor, page: number): Promise<Sc
   );
 }
 
+// prettier-ignore
 async function inboxSearchResultsScreen(
   ctx: Ctx,
   actor: Actor,

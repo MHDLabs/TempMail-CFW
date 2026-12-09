@@ -189,6 +189,7 @@ export async function markAttachmentFailed(
     .run();
 }
 
+// prettier-ignore
 export async function markAttachmentSkipped(
   env: Env,
   id: string,

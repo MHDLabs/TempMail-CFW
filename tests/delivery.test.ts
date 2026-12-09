@@ -256,6 +256,7 @@ describe("processOutbox attachment delivery", () => {
     expect((await findOutboxById(e, rowId))?.status).toBe("done");
   });
 
+  // prettier-ignore
   it("marks an attachment skipped when its inbox is disabled", async () => {
     const { e, settings, inboxId, message } = await setupAttachment();
     const api = new FakeTelegramApi();
