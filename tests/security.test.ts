@@ -5,7 +5,6 @@ import { fakeEnv } from "./helpers/fakeDb";
 import { messageUpdate } from "./helpers/fakeTelegram";
 import { seedInbox, seedUser } from "./helpers/seed";
 import { deleteUser } from "../src/repositories/usersRepo";
-import { getDb } from "../src/storage/d1";
 
 function env(overrides: Record<string, unknown> = {}): Env {
   return fakeEnv(overrides) as unknown as Env;
