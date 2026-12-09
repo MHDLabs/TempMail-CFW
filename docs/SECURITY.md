@@ -75,7 +75,7 @@ Never log bot token, webhook secret, Cloudflare token, full email bodies, raw MI
 ## Deployment security
 GitHub Actions secrets: CLOUDFLARE_API_TOKEN, TELEGRAM_BOT_TOKEN, TELEGRAM_ADMIN_ID, TELEGRAM_WEBHOOK_SECRET.
 
-The existing Cloudflare account ID remains in wrangler.toml. Scope the API Token to the relevant account and minimum Workers Script/secret and D1 migration permissions. Never use a Global API Key. Production deploy runs only from main.
+The MHDLabs production account ID and D1 identifier are isolated in `wrangler.production.toml`; the portable `wrangler.toml` contains neither. `wrangler.build.toml` contains only a dummy D1 UUID and must never be deployed. Scope the API Token to the relevant account and minimum Workers Script/secret and D1 migration permissions. Never use a Global API Key. Production deploy runs only from main and is guarded to the canonical repository.
 
 ## Incident response
 If a credential is exposed: rotate it at source, update its GitHub Actions secret, run a controlled deployment to synchronize the Worker secret, review Actions/Cloudflare activity, and never paste the compromised value into a commit or issue.
