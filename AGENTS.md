@@ -18,7 +18,8 @@ The current product is Telegram-first. Legacy REST/OpenAPI material is historica
 
 ## Product invariants
 
-- Telegram is the only user-facing interface; no standalone web panel or Mini App in the current product.
+- Telegram is the only user-facing interface in v0.2.0; no standalone web panel or Mini App is included in the current release.
+- A separate standalone web panel outside Telegram is planned only after the release. Do not start it as part of release preparation; wait for the owner to open that phase and approve its architecture.
 - User and administrator dashboards are separate menu trees in the same bot.
 - Exactly one administrator, configured by `TELEGRAM_ADMIN_ID`.
 - Only approved users; no public registration.
