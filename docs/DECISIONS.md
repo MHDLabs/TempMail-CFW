@@ -5,7 +5,7 @@ Accepted decisions that implementation must not silently reverse.
 | ID | Decision |
 |---|---|
 | D-001 | Telegram bot is the only end-user interface |
-| D-002 | No standalone web panel or Telegram Mini App |
+| D-002 | No standalone web panel or Telegram Mini App in the v0.2.0 release |
 | D-003 | User and administrator dashboards are separate menu trees in the same bot |
 | D-004 | Exactly one administrator, configured by Telegram numeric user ID |
 | D-005 | Only approved users can use the service |
