@@ -24,7 +24,7 @@ cp migrations/*.sql "$package_dir/migrations/"
 cp docs/INSTALL-CLOUDFLARE.md "$package_dir/INSTALL-CLOUDFLARE.md"
 cp wrangler.install.toml "$package_dir/wrangler.install.toml"
 cp LICENSE "$package_dir/LICENSE"
-(cd "$package_dir" && zip -qr ../tempmail-cfw-deployment.zip .)
+(cd "$package_dir" && zip -qr ../tempmail-cfw-deployment.zip worker.js wrangler.install.toml INSTALL-CLOUDFLARE.md LICENSE migrations)
 sha256sum worker.js tempmail-cfw-deployment.zip > SHA256SUMS
 
 echo "Prepared worker.js and tempmail-cfw-deployment.zip from $out_dir"
