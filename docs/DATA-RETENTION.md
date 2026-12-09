@@ -19,10 +19,10 @@ Temporary inboxes should leave as little data behind as practical. Access revoca
 | Logs | Minimal metadata; no email bodies or secrets |
 
 ## Inbox lifecycle
-Active inbox is accessible only to its active owner. Expired inboxes are inaccessible immediately based on `expires_at`, even before cleanup. Disabled inboxes are inaccessible. Deleted inboxes have no remaining message or attachment data (purge removes messages, attachments and outbox rows for the inbox).
+Active inbox is accessible only to its active owner. Expired inboxes are inaccessible immediately based on `expires_at`, even before cleanup. Disabling an Inbox stops new inbound mail and attachment delivery, but its owner can still inspect its existing history until expiry or deletion. Deleted inboxes have no remaining message or attachment data (purge removes messages, attachments and outbox rows for the inbox).
 
 ## User lifecycle
-Disabling a user immediately prevents new inbox creation, inbox reads, message reads and notification delivery (checked on every read path and in delivery). Cleanup of their inboxes is asynchronous, bounded and idempotent.
+Disabling a user immediately prevents new inbox creation, inbox reads, message reads and notification delivery (checked on every read path and in delivery). Deleting a user removes all owned Inbox and dependent data in a D1 batch. Cleanup of their inboxes is asynchronous, bounded and idempotent.
 
 ## Attachment lifecycle
 1. Parse within configured limits.

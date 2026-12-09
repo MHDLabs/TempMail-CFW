@@ -1,7 +1,7 @@
-# Security audit — Telegram-first implementation (2026-12-08)
+# Security audit — Telegram-first implementation (2026-12-09)
 
 ## Status: implementation audit from code + tests, not a certification
-This audit covers the Telegram-first implementation in source (v0.2.0). It is based on code review and the automated test suite (148 tests), not on a live production review. Live behavior (webhook, Email Routing, production D1) was not tested and is not claimed.
+This audit covers the Telegram-first implementation in source (v0.2.0). It is based on code review and the automated test suite (164 tests), not on a live production review. Production deployment and webhook registration are verified by [run #48251962202](https://github.com/MHDLabs/TempMail-CFW/actions/runs/48251962202). No live penetration test, load test, or user interaction test was performed.
 
 The 2026-11-06 audit covered the previous web/API feature branch and is superseded for the current architecture; its findings about the legacy panel do not apply (the panel is deleted).
 
@@ -9,14 +9,14 @@ The 2026-11-06 audit covered the previous web/API feature branch and is supersed
 | Control | Evidence |
 |---|---|
 | Webhook secret verification (constant-time, 401 on mismatch/missing) | `tests/security.test.ts` |
-| Update deduplication (`update_id` claim before effects) | `tests/handler.test.ts` (duplicate update ignored) |
+| Update deduplication and failure retry (503 on processing failure) | `tests/handler.test.ts`, `tests/security.test.ts` |
 | Admin ID immutability / server-side admin-kind checks | `tests/handler.test.ts` (non-admin admin callbacks rejected, `/adduser` no-op) |
 | Approval gates (pending/disabled denied immediately) | `tests/handler.test.ts`, `tests/ingest.test.ts`, `tests/delivery.test.ts` |
 | Cross-user inbox/message isolation | `tests/inboxService.test.ts`, `tests/handler.test.ts` (other owner's inbox never leaked) |
 | Callback ownership, expiry, stale-data handling | `tests/handler.test.ts`, `tests/callbacks.test.ts` |
 | HTML sanitization + script/style stripping in text conversion | `tests/sanitize.test.ts`, `tests/email.test.ts` |
 | MIME parsing bounds, attachment validation, size limits | `tests/parse.test.ts`, `tests/attachments.test.ts`, `tests/ingest.test.ts` |
-| Outbox leases, retry/backoff, 429 `retry_after`, permanent-failure handling, crash-window reclaim | `tests/delivery.test.ts` |
+| Outbox per-row lease timing, retry/backoff, 429 `retry_after`, permanent-failure handling, crash-window reclaim | `tests/delivery.test.ts` |
 | Inbox expiry/deletion immediacy, cleanup idempotency | `tests/inboxService.test.ts`, `tests/cleanup.test.ts` |
 | Migrations on disposable DB, partial unique dedupe indexes | `tests/migration.test.ts` |
 | Transient-vs-permanent email failure semantics | `tests/security.test.ts`, `tests/ingest.test.ts` |
@@ -28,6 +28,13 @@ The 2026-11-06 audit covered the previous web/API feature branch and is supersed
 3. **`htmlToText` script/style leakage (fixed):** the text converter kept script/style bodies if fed unsanitized HTML. Fixed: strips `<script>`/`<style>` blocks first (defense in depth; production input is sanitized first anyway). Test: `tests/sanitize.test.ts`.
 4. **`postal-mime` CVEs (fixed by upgrade):** 2.4.3 → 4.2.1. CVE-2026-125756 (High, 8.2: sender spoofing via address-parser domain truncation) and CVE-2026-124016 (Medium, 6.9: algorithmic-complexity DoS via deeply nested multipart). The parser handles untrusted inbound mail, so both were production-relevant. A nested-multipart regression test was added (`tests/parse.test.ts`). Do not downgrade below 4.2.1 (D-034).
 
+## Additional findings fixed on 2026-12-09
+1. D1 failures during update claiming now propagate instead of being mistaken for duplicate update IDs; failed webhook processing returns HTTP 503 so Telegram can retry.
+2. Authorized callback records are consumed before dispatch to prevent repeated state-changing actions.
+3. Account deletion now removes all owned inboxes, messages, attachments, outbox records and account state in one D1 batch, without a 200-inbox cap.
+4. Attachment terminal states are synchronized when delivery is skipped or permanently fails; disabled inboxes do not receive attachment-only deliveries.
+5. RIFF/WebP/WAV detection, MIME stream error classification, Telegram response-body timeout, fallback email fingerprinting and complete inbox search were corrected.
+
 ## Reviewed and accepted (no change)
 - **At-least-once delivery:** duplicate Telegram sends are possible in the crash window (Telegram accept → crash → D1 not updated → retry). Mitigated by leases and dedupe; documented in ARCHITECTURE.md and DATA-RETENTION.md. Not fixable without a cross-system transaction, which does not exist.
 - **Rate-limit fail-open:** if D1 rate-limit storage fails, requests proceed with a warning log. Availability trade-off for non-critical paths; hard quotas (inbox counts, uniqueness) are enforced by constraints regardless.
@@ -36,6 +43,10 @@ The 2026-11-06 audit covered the previous web/API feature branch and is supersed
 - **No secret/body logging:** `src/utils/log.ts` logs metadata only; verified by grep — no token, webhook secret, body, or attachment bytes in log calls. (Grep-level assurance, not a test.)
 
 ## Residual risks / open items
+- **Outbox lease fencing:** claims still use lease timestamps without a per-claim token. A slow worker whose lease expires while a Telegram request is in flight could race a newer claimant when writing final status. Add a forward-only migration with lease tokens and conditional completion/retry writes.
+- **Concurrent quotas:** active Inbox count and global pending attachment bytes are checked before inserts, not reserved atomically. Concurrent requests can exceed the configured quota. Use atomic D1 reservation/conditional insert semantics.
+- **Callback acknowledgement latency:** `answerCallbackQuery` is still sent after dispatch and dashboard rendering. A slow D1 operation can leave Telegram's spinner visible. ACK early and render the result afterward.
+- **Webhook retry semantics:** processing is now synchronous and returns 503 on errors, but an error after a side effect and before completion can lead to at-least-once re-execution. A durable update queue with per-update processing state would provide stronger recovery.
 - **`npm audit` unverified:** blocked in the development sandbox (registry 403 `policy_denied`) both before and after the changes. The historical "14 findings" claim is unverified. Re-run from an unrestricted network before release.
 - **`esbuild` GHSA-67mh-4wv8-2f99 (Medium, dev-server CORS):** present transitively via Vitest's Vite 5.4.21, dev-only. No dev-server command exists in the repo. Do not add one without upgrading the toolchain.
 - **Rate-limit behavior has no dedicated test** (fail-open path, window boundaries). The implementation is small and reviewed; add tests if the rate-limit policy changes.

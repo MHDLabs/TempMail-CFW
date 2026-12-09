@@ -1,7 +1,7 @@
 # Roadmap — TempMail-CFW Telegram-first rebuild
 
-## Status (2026-12-08)
-**Implemented and deployed (v0.2.0).** Phases 0–10 are complete with local evidence (148 tests, typecheck, format check, Wrangler dry-run). Production deployment, D1 migration 0003, and Telegram webhook registration are verified by [Deploy run #22](https://github.com/MHDLabs/TempMail-CFW/actions/runs/48145936196); CI passed in [run #22](https://github.com/MHDLabs/TempMail-CFW/actions/runs/48145936276). Live `/start` response, inbound Email Routing delivery, unrestricted `npm audit`, and load testing remain open.
+## Status (2026-12-09)
+**v0.2.0 is deployed with post-audit hardening.** The current main commit passed [CI run](https://github.com/MHDLabs/TempMail-CFW/actions/runs/48251962173) with 164 tests, typecheck, format check and Wrangler dry-run. Production deployment and webhook verification passed in [Deploy run](https://github.com/MHDLabs/TempMail-CFW/actions/runs/48251962202). Production Worker version: `f1ca5261-5604-4543-b325-7c78ae1e0614`. Real user interaction, live Email Routing verification, unrestricted `npm audit`, and load testing remain separate checks.
 
 ## Delivery rules
 - Work on main unless owner requests another branch.
@@ -35,9 +35,9 @@ Acceptance: met locally and on production D1 (0003 applied in Deploy run #22).
 - [x] Typed API models from official Bot API 10.5 docs (verified 2026-12-08).
 - [x] Webhook and secret-token verification (constant-time, 401).
 - [x] Webhook setup/lifecycle documented (docs/TELEGRAM-BOT.md); registration itself is an owner action.
-- [x] `update_id` deduplication before effects.
+- [x] `update_id` deduplication; webhook returns 503 on handler/D1 failure so Telegram can retry.
 - [x] Private chats and `message`/`callback_query` updates only.
-- [x] API transport, timeout and error classification (retryable/permanent, `retry_after`).
+- [x] API transport, timeout through response-body parsing and error classification (retryable/permanent, `retry_after`).
 - [x] Callback acknowledgement/routing via D1 registry.
 - [x] Pending/approved/disabled users; one admin bootstrapped from `TELEGRAM_ADMIN_ID`.
 - [x] Webhook, duplicate-update and authorization tests.
@@ -72,7 +72,9 @@ Acceptance: met locally (D1 BLOB limits verified against official D1 limits: 2,0
 Acceptance: met locally.
 
 ## Phase 9 — Reliability, privacy and operations
-- [x] D1 outbox leases and concurrency safety; retry classification/backoff/429 handling; scheduled cleanup for all expiring data; user disable/delete lifecycle; health summary without sensitive content; D1 rate limits; safe structured logging; at-least-once semantics documented.
+- [x] Per-row outbox lease start times, retry classification/backoff/429 handling; scheduled cleanup; user disable/delete lifecycle; health summary; D1 rate limits; safe logging.
+- [ ] Lease fencing tokens are still needed to prevent a worker whose lease expired during an in-flight Telegram request from overwriting the newer claimant's status.
+- [ ] Inbox-creation and global pending-attachment quotas still use read-then-write checks and need atomic reservation for concurrent requests.
 - [ ] Worker size/load tests: not performed. Dry-run bundle is 377 KiB; no load test was run against a live Worker. Deferred: no live test without owner approval.
 Acceptance: met except load testing (open, disclosed).
 
@@ -91,6 +93,16 @@ Acceptance: met. External-consumer confirmation remains an owner check.
 - [ ] Automatic deployment valid + remote migrations applied — verify from the deploy workflow run logs.
 - [ ] Final Persian report with unverified live checks disclosed — the parent agent's handoff report.
 Acceptance: open items are exactly the three above. No manual deploy for routine code updates; no unapproved live test claimed.
+
+## Post-audit hardening (2026-12-09)
+- [x] D1 errors are no longer treated as duplicate Telegram updates.
+- [x] Authorized callback IDs are consumed after the first execution.
+- [x] User deletion removes all owned inboxes and dependent records without a 200-row cap.
+- [x] MIME RIFF subtype detection, stream failure classification, attachment terminal states and no-Message-ID fingerprints include attachment content.
+- [x] Inbox search traverses all owned inbox pages instead of only the first 500.
+- [x] Telegram request timeout remains active while parsing the response body.
+- [x] Disabled Inbox attachments are not delivered and are marked skipped.
+- [x] Production webhook processing completes before HTTP 200; transient handler failures return 503 for Telegram retry.
 
 ## Definition of done
 Every phase has evidence, tests pass, docs match implementation, the existing email Worker deploys via Actions, and remaining operational limitations are disclosed. Live deployment evidence is the only outstanding part.
