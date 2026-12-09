@@ -27,7 +27,7 @@ TempMail-CFW lets approved users create temporary inboxes and receive email dire
 - **Cloudflare D1:** users, inboxes, messages, settings, outbox and temporary attachment bytes.
 - **Telegram Bot API:** the only user-facing interface.
 
-There is no standalone web panel, Mini App, public product REST API, outbound SMTP, R2, KV, Durable Objects or external queue in the current design.
+There is no standalone web panel, Mini App, public product REST API, outbound SMTP, R2, KV, Durable Objects or external queue in the current v0.2.0 design. A separate web panel outside Telegram is planned as a post-release phase; it is not part of this release.
 
 ## Deployment options
 
