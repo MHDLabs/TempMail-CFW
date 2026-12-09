@@ -68,7 +68,7 @@ npm run check
 npm run build
 ```
 
-دستور `npm run build` فقط Bundle آزمایشی Wrangler را در پوشهٔ `dist/` می‌سازد و چیزی را Deploy نمی‌کند.
+دستور `npm run build` با تنظیمات مخصوص Build فقط Bundle آزمایشی Wrangler را در پوشهٔ `dist/` می‌سازد و چیزی را Deploy نمی‌کند.
 
 ## مستندات
 
