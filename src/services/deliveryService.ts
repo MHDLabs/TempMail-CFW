@@ -61,26 +61,28 @@ export async function processOutbox(
 ): Promise<ProcessOutboxStats> {
   const limit = opts.limit ?? 10;
   const leaseSeconds = opts.leaseSeconds ?? 60;
-  const nowMs = opts.nowMs ?? Date.now();
-  const nowIso = new Date(nowMs).toISOString();
+  const nowMs = opts.nowMs;
+  const nowIso = new Date(nowMs ?? Date.now()).toISOString();
   const stats: ProcessOutboxStats = { claimed: 0, done: 0, retried: 0, failed: 0 };
 
   const candidates = await claimDueOutbox(env, nowIso, limit, opts.chatId);
   for (const row of candidates) {
-    const leasedUntil = new Date(nowMs + leaseSeconds * 1000).toISOString();
-    const claimed = await tryClaimRow(env, row.id, leasedUntil, nowIso);
+    const rowNowMs = nowMs ?? Date.now();
+    const rowNowIso = new Date(rowNowMs).toISOString();
+    const leasedUntil = new Date(rowNowMs + leaseSeconds * 1000).toISOString();
+    const claimed = await tryClaimRow(env, row.id, leasedUntil, rowNowIso);
     if (!claimed) continue;
     stats.claimed += 1;
     try {
       if (row.kind === "notify") {
         await deliverNotify(env, api, row);
       } else {
-        await deliverAttachment(env, api, settings, row, nowMs);
+        await deliverAttachment(env, api, settings, row, rowNowMs);
       }
       await markOutboxDone(env, row.id, new Date().toISOString());
       stats.done += 1;
     } catch (err) {
-      const outcome = await handleDeliveryError(env, row, err, settings, nowMs);
+      const outcome = await handleDeliveryError(env, row, err, settings, rowNowMs);
       if (outcome === "retried") stats.retried += 1;
       else stats.failed += 1;
     }
@@ -90,7 +92,7 @@ export async function processOutbox(
 
 async function handleDeliveryError(
   env: Env,
-  row: { id: string; attempts: number },
+  row: { id: string; attempts: number; kind: string; attachment_id: string | null },
   err: unknown,
   settings: Settings,
   nowMs: number,
@@ -100,11 +102,17 @@ async function handleDeliveryError(
   const nowIso = new Date().toISOString();
   if (err instanceof TelegramPermanentError) {
     await markOutboxFailed(env, row.id, attempts, errorText, nowIso);
+    if (row.kind === "attachment" && row.attachment_id) {
+      await markAttachmentFailed(env, row.attachment_id, errorText, attempts);
+    }
     log("warn", "outbox delivery failed permanently", { rowId: row.id, error: errorText });
     return "failed";
   }
   if (attempts >= settings.maxDeliveryAttempts) {
     await markOutboxFailed(env, row.id, attempts, errorText, nowIso);
+    if (row.kind === "attachment" && row.attachment_id) {
+      await markAttachmentFailed(env, row.attachment_id, errorText, attempts);
+    }
     log("warn", "outbox delivery attempts exhausted", { rowId: row.id });
     return "failed";
   }
@@ -186,7 +194,12 @@ async function deliverAttachment(
   const message = row.message_id ? await findMessageById(env, row.message_id) : null;
   if (!message) return;
   const inbox = await findInboxById(env, message.inbox_id);
-  if (!inbox || inbox.user_id !== row.chat_id || isExpired(inbox.expires_at)) return;
+  if (
+    !inbox ||
+    inbox.user_id !== row.chat_id ||
+    inbox.status !== "active" ||
+    isExpired(inbox.expires_at)
+  ) return;
 
   const lang: Language = user.language === "en" ? "en" : "fa";
   const caption = attachmentCaption(
