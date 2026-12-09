@@ -19,11 +19,11 @@ npm run build
 
 `npm run build` runs Wrangler's dry-run bundler using `wrangler.build.toml` and writes output to `dist/`. This build-only config contains a dummy D1 UUID and must never be deployed. It does not deploy. The Release workflow uses the same build-only config to produce the single-file `worker.js` artifact.
 
-For local Worker development, use `wrangler dev`. Add local-only values to `.dev.vars`; never commit it.
+For local Worker development, use `wrangler dev`. Add local-only values to `.dev.vars`; never commit it. `npm run deploy` applies remote D1 migrations through the `DB` binding before deploying, so only run it against a database you intend to update.
 
 ## Configuration files
 
-- `wrangler.toml`: portable defaults for independent deployments and Cloudflare Deploy to Cloudflare.
+- `wrangler.toml`: portable defaults for independent deployments and Cloudflare Deploy to Cloudflare; it uses an all-zero D1 ID placeholder that Cloudflare replaces during provisioning.
 - `wrangler.production.toml`: MHDLabs production account/database and Worker name. Used only by the canonical repository's production Actions workflow.
 - Never copy the production account/database IDs into a generic template, release asset or fork.
 - Production deploy commands must pass `--config wrangler.production.toml`.
