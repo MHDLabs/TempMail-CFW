@@ -1,9 +1,9 @@
 # Roadmap: TempMail-CFW Telegram-first rebuild
 
 ## Status (2026-12-09)
-**v0.2.0 runtime is deployed on the MHDLabs production Worker.** CI run [#48253498249](https://github.com/MHDLabs/TempMail-CFW/actions/runs/48253498249) passed 165 tests, typecheck, format check and Wrangler dry-run. Production deployment, D1 migration application and Telegram webhook verification passed in [Deploy run #48253498174](https://github.com/MHDLabs/TempMail-CFW/actions/runs/48253498174). Deployed runtime commit: `6c5cbe88ece98c35b249549dcfd76b9636780437`. After the portable/build/production config split, the production deployment workflow passed again in [run #48264267137](https://github.com/MHDLabs/TempMail-CFW/actions/runs/48264267137) using the isolated production config.
+**v0.2.0 runtime is deployed on the MHDLabs production Worker.** CI run [#48253498249](https://github.com/MHDLabs/TempMail-CFW/actions/runs/48253498249) passed 165 tests, typecheck, format check and Wrangler dry-run. Production deployment, D1 migration application and Telegram webhook verification passed in [Deploy run #48253498174](https://github.com/MHDLabs/TempMail-CFW/actions/runs/48253498174). Deployed runtime commit: `6c5cbe88ece98c35b249549dcfd76b9636780437`. After the portable/build/production config split and D1 migration deploy-script change, the production workflow passed in [run #48265330539](https://github.com/MHDLabs/TempMail-CFW/actions/runs/48265330539) using the isolated production config.
 
-The latest `main` commits after run #48264267137 contain documentation-only updates and do not trigger another production deployment. No Git tag or GitHub Release has been created. Real-user interaction, live Email Routing verification, unrestricted `npm audit` and load testing remain separate checks.
+The latest `main` commits after run #48265330539 contain documentation-only updates and do not trigger another production deployment. No Git tag or GitHub Release has been created. Real-user interaction, live Email Routing verification, unrestricted `npm audit` and load testing remain separate checks.
 ## Delivery rules
 - Work on main unless owner requests another branch.
 - Complete phases in order; each ends with tests and a Persian report.
