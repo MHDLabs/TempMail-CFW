@@ -12,7 +12,13 @@ export async function claimUpdate(env: Env, updateId: number): Promise<boolean> 
     return true;
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    if (/unique constraint failed: processed_updates\.update_id|SQLITE_CONSTRAINT_PRIMARYKEY/i.test(message)) return false;
+    if (
+      /unique constraint failed: processed_updates\.update_id|SQLITE_CONSTRAINT_PRIMARYKEY/i.test(
+        message,
+      )
+    ) {
+      return false;
+    }
     throw err;
   }
 }

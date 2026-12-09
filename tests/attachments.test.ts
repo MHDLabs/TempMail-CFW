@@ -65,8 +65,16 @@ describe("validateAttachment", () => {
   });
 
   it("distinguishes WebP and WAV RIFF containers", () => {
-    const webp = validateAttachment({ filename: "image.webp", declaredType: "image/webp", content: buf([0x52,0x49,0x46,0x46,0,0,0,0,0x57,0x45,0x42,0x50]) });
-    const wav = validateAttachment({ filename: "sound.wav", declaredType: "audio/x-wav", content: buf([0x52,0x49,0x46,0x46,0,0,0,0,0x57,0x41,0x56,0x45]) });
+    const webp = validateAttachment({
+      filename: "image.webp",
+      declaredType: "image/webp",
+      content: buf([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50]),
+    });
+    const wav = validateAttachment({
+      filename: "sound.wav",
+      declaredType: "audio/x-wav",
+      content: buf([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x41, 0x56, 0x45]),
+    });
     expect(webp.contentType).toBe("image/webp");
     expect(webp.suspicious).toBe(false);
     expect(wav.contentType).toBe("audio/x-wav");

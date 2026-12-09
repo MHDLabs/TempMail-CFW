@@ -73,8 +73,13 @@ const TEXTY_MIME = new Set([
 
 function sniffMime(content: ArrayBuffer): string | null {
   const bytes = new Uint8Array(content);
-  if (bytes.length >= 12 && bytes[0] === 0x52 && bytes[1] === 0x49 &&
-      bytes[2] === 0x46 && bytes[3] === 0x46) {
+  if (
+    bytes.length >= 12 &&
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46
+  ) {
     const tag = String.fromCharCode(bytes[8]!, bytes[9]!, bytes[10]!, bytes[11]!);
     if (tag === "WEBP") return "image/webp";
     if (tag === "WAVE") return "audio/x-wav";
