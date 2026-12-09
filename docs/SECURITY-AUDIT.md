@@ -1,7 +1,7 @@
 # Security audit — Telegram-first implementation (2026-12-09)
 
 ## Status: implementation audit from code + tests, not a certification
-This audit covers the Telegram-first implementation in source (v0.2.0). It is based on code review and the automated test suite (165 tests), not on a live production review. Production deployment and webhook registration are verified by [run #48251962202](https://github.com/MHDLabs/TempMail-CFW/actions/runs/48251962202). No live penetration test, load test, or user interaction test was performed.
+This audit covers the Telegram-first implementation in source (v0.2.0). It is based on code review and the automated test suite (165 tests), not on a live production review. Production deployment and webhook registration are verified by [run #48253498174](https://github.com/MHDLabs/TempMail-CFW/actions/runs/48253498174). The isolated production configuration was deployed and verified again in [run #48264267137](https://github.com/MHDLabs/TempMail-CFW/actions/runs/48264267137). No live penetration test, load test, or user interaction test was performed.
 
 The 2026-11-06 audit covered the previous web/API feature branch and is superseded for the current architecture; its findings about the legacy panel do not apply (the panel is deleted).
 
