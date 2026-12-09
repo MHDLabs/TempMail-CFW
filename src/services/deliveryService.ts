@@ -5,6 +5,7 @@ import {
   listAttachmentsForMessage,
   markAttachmentDelivered,
   markAttachmentFailed,
+  markAttachmentSkipped,
 } from "../repositories/messageRepo";
 import {
   claimDueOutbox,
@@ -193,16 +194,24 @@ async function deliverAttachment(
     return;
   }
   const user = await findUser(env, row.chat_id);
-  if (!user || user.status !== "approved") return;
+  if (!user || user.status !== "approved") {
+    await markAttachmentSkipped(env, attachment.id, "recipient is unavailable");
+    return;
+  }
   const message = row.message_id ? await findMessageById(env, row.message_id) : null;
-  if (!message) return;
+  if (!message) {
+    await markAttachmentSkipped(env, attachment.id, "source message is unavailable");
+    return;
+  }
   const inbox = await findInboxById(env, message.inbox_id);
-  if (
-    !inbox ||
-    inbox.user_id !== row.chat_id ||
-    inbox.status !== "active" ||
-    isExpired(inbox.expires_at)
-  ) return;
+  if (!inbox || inbox.user_id !== row.chat_id || isExpired(inbox.expires_at)) {
+    await markAttachmentSkipped(env, attachment.id, "inbox is unavailable");
+    return;
+  }
+  if (inbox.status !== "active") {
+    await markAttachmentSkipped(env, attachment.id, "inbox is disabled");
+    return;
+  }
 
   const lang: Language = user.language === "en" ? "en" : "fa";
   const caption = attachmentCaption(

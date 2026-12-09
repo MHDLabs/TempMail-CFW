@@ -189,6 +189,18 @@ export async function markAttachmentFailed(
     .run();
 }
 
+export async function markAttachmentSkipped(
+  env: Env,
+  id: string,
+  reason: string,
+): Promise<void> {
+  const db = getDb(env);
+  await db
+    .prepare("UPDATE attachments SET status = 'skipped', error = ? WHERE id = ? AND status = 'pending'")
+    .bind(reason.slice(0, 500), id)
+    .run();
+}
+
 export async function resetAttachmentForRetry(env: Env, id: string): Promise<void> {
   const db = getDb(env);
   await db

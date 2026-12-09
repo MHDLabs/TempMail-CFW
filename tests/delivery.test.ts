@@ -256,6 +256,26 @@ describe("processOutbox attachment delivery", () => {
     expect((await findOutboxById(e, rowId))?.status).toBe("done");
   });
 
+  it("marks an attachment skipped when its inbox is disabled", async () => {
+    const { e, settings, inboxId, message } = await setupAttachment();
+    const api = new FakeTelegramApi();
+    await getDb(e).prepare("UPDATE inboxes SET status = 'disabled' WHERE id = ?").bind(inboxId).run();
+    const rowId = await enqueue(e, "attachment", {
+      messageId: message.id,
+      inboxId,
+      attachmentId: "att-1",
+    });
+    const stats = await processOutbox(e, api.asApi(), settings, {});
+    expect(stats.done).toBe(1);
+    expect(api.count("sendDocument")).toBe(0);
+    const attachment = await getDb(e)
+      .prepare("SELECT status FROM attachments WHERE id = ?")
+      .bind("att-1")
+      .first<{ status: string }>();
+    expect(attachment?.status).toBe("skipped");
+    expect((await findOutboxById(e, rowId))?.status).toBe("done");
+  });
+
   it("fails an attachment whose bytes expired before delivery", async () => {
     const { e, settings, inboxId, message } = await setupAttachment();
     const api = new FakeTelegramApi();
