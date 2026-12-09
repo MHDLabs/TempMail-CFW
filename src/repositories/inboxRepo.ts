@@ -123,7 +123,7 @@ export async function searchOwnedInboxes(
 ): Promise<{ rows: InboxRow[]; total: number }> {
   const db = getDb(env);
   const pattern = `%${query.toLowerCase()}%`;
-  const where = "user_id = ? AND (lower(COALESCE(display_name, '')) LIKE ? OR lower(address) LIKE ?)";
+  const where = "user_id = ? AND (display_name LIKE ? OR address LIKE ?)";
   const [rows, count] = await Promise.all([
     db
       .prepare(`SELECT ${INBOX_COLS} FROM inboxes WHERE ${where} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`)
