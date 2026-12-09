@@ -15,7 +15,7 @@ Neither path supplies Telegram credentials, your domain, Email Routing configura
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/MHDLabs/TempMail-CFW)
 
-The button requires this repository to remain public. Cloudflare clones the repository into your GitHub account and uses Workers Builds to build and deploy it. The portable `wrangler.toml` deliberately contains no MHDLabs account ID or production D1 identifier. Its D1 binding omits `database_id`, allowing Cloudflare/Wrangler to provision a new D1 resource for the clone.
+The button requires this repository to remain public. Cloudflare clones the repository into your GitHub account and uses Workers Builds to build and deploy it. The portable `wrangler.toml` deliberately contains no MHDLabs account ID or production D1 identifier. Its D1 binding contains an all-zero placeholder `database_id`; Cloudflare replaces that placeholder with a newly provisioned D1 ID in the clone.
 
 After the initial deployment:
 
@@ -23,8 +23,9 @@ After the initial deployment:
 2. Add the three Telegram secrets: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ADMIN_ID`, `TELEGRAM_WEBHOOK_SECRET`.
 3. Set `EMAIL_DOMAINS` to a domain you control and configure the domain in Cloudflare Email Routing.
 4. Confirm the D1 binding is named `DB` and that the migrations have been applied.
-5. Confirm the Cron Trigger is `*/5 * * * *`.
-6. Register the Telegram webhook at `https://<worker>.<workers-subdomain>.workers.dev/telegram` using the same webhook secret.
+5. Confirm the D1 migrations were applied by the `npm run deploy` command (the repository's deploy script runs `wrangler d1 migrations apply DB --remote` before `wrangler deploy`).
+6. Confirm the Cron Trigger is `*/5 * * * *`.
+7. Register the Telegram webhook at `https://<worker>.<workers-subdomain>.workers.dev/telegram` using the same webhook secret.
 
 Cloudflare's Deploy button does not create a Telegram bot, set Telegram secrets or configure your Email Routing domain. Check the Cloudflare build output and D1 migration state before testing.
 
