@@ -70,7 +70,7 @@ npm run check
 npm run build
 ```
 
-`npm run build` creates a Wrangler dry-run bundle in `dist/`; it does not deploy. See [Development](docs/DEVELOPMENT.md).
+`npm run build` creates a Wrangler dry-run bundle in `dist/` using the build-only config; it does not deploy. See [Development](docs/DEVELOPMENT.md).
 
 ## Documentation
 
