@@ -116,3 +116,14 @@ Every phase has evidence, tests pass, docs match implementation, the existing em
 - [x] Document Cloudflare Deploy button and manual Dashboard installation.
 - [ ] Validate the Cloudflare Deploy button and manual bundle in a separate Cloudflare account before the first public release.
 - [ ] Owner approval to create the first version tag and GitHub Release.
+
+
+## Phase 12 — Standalone web panel (post-release; not started)
+- [ ] Begin only after the v0.2.0 GitHub Release is published and the owner explicitly opens this phase.
+- [ ] Define the standalone panel's purpose, user journeys, and relationship to the Telegram bot.
+- [ ] Design authentication/session handling, API boundary, authorization, ownership and abuse controls before implementation.
+- [ ] Choose the deployment target and frontend stack only after the architecture is agreed.
+- [ ] Reuse domain services where appropriate; do not restore the retired React panel, Hono routes or legacy auth as-is.
+- [ ] Add dedicated security review, tests and deployment documentation before launch.
+
+This phase is intentionally not part of the current release. No web-panel code is being implemented in this release-preparation work.
