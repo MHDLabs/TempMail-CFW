@@ -120,7 +120,7 @@ jobs:
           echo "Verified: 0002_d1_content.sql schema already exists; migration ledger reconciled."
 
       - name: Apply pending D1 migrations
-        run: npx wrangler d1 migrations apply tempmail-cfw --remote --config wrangler.production.toml
+        run: npx wrangler d1 migrations apply tempmail-cfw --remote --config wrangler.production.toml --config wrangler.production.toml
 
       - name: Deploy existing Worker
         run: npx wrangler deploy --config wrangler.production.toml --name email
@@ -224,10 +224,10 @@ jobs:
           fi
 
       - name: Sync bot token to existing Worker
-        run: printf '%s' "$TELEGRAM_BOT_TOKEN" | npx wrangler secret put TELEGRAM_BOT_TOKEN --name email --config wrangler.production.toml
+        run: printf '%s' "$TELEGRAM_BOT_TOKEN" | npx wrangler secret put TELEGRAM_BOT_TOKEN --name email --config wrangler.production.toml --config wrangler.production.toml
 
       - name: Sync administrator ID to existing Worker
-        run: printf '%s' "$TELEGRAM_ADMIN_ID" | npx wrangler secret put TELEGRAM_ADMIN_ID --name email --config wrangler.production.toml
+        run: printf '%s' "$TELEGRAM_ADMIN_ID" | npx wrangler secret put TELEGRAM_ADMIN_ID --name email --config wrangler.production.toml --config wrangler.production.toml
 
       - name: Sync webhook secret to existing Worker
-        run: printf '%s' "$TELEGRAM_WEBHOOK_SECRET" | npx wrangler secret put TELEGRAM_WEBHOOK_SECRET --name email --config wrangler.production.toml
+        run: printf '%s' "$TELEGRAM_WEBHOOK_SECRET" | npx wrangler secret put TELEGRAM_WEBHOOK_SECRET --name email --config wrangler.production.toml --config wrangler.production.toml
