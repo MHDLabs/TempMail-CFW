@@ -58,7 +58,8 @@ The current product is Telegram-first. Legacy REST/OpenAPI material is historica
 - Never commit secrets, `.dev.vars`, bot tokens, Telegram IDs or Cloudflare credentials.
 - `postal-mime` must stay at >= 4.2.1 unless an explicit owner decision changes it.
 - Runtime Telegram values are Worker secrets; canonical production Actions also holds the source values for controlled synchronization.
-- `wrangler.toml` is the portable template: no MHDLabs account or production D1 identifiers.
+- `wrangler.toml` is the portable template: no MHDLabs account or production D1 identifiers; D1 ID is omitted for Cloudflare resource provisioning.
+- `wrangler.build.toml` is dry-run only and contains a dummy D1 UUID; never deploy it.
 - `wrangler.production.toml` contains the existing MHDLabs production account/database identifiers. Only the canonical owner workflow may use it.
 - Production Worker remains named `email`.
 - Production deploy runs only through GitHub Actions from `main`; never run it manually.
