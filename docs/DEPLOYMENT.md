@@ -37,7 +37,7 @@ The production deployment workflow in this repository is restricted to `MHDLabs/
 3. Verify checksums.
 4. Follow [Manual Cloudflare installation](INSTALL-CLOUDFLARE.md).
 
-The bundle is produced with Wrangler's dry-run bundler and contains the Worker code, not your infrastructure or credentials. The ZIP also includes all SQL migrations and the installation guide. Manual installation requires a D1 database, the `DB` binding, secrets, variables, Cron and Email Routing to be configured separately.
+The bundle is produced with Wrangler's dry-run bundler and contains the Worker code, not your infrastructure or credentials. The ZIP also includes all SQL migrations, a manual-install Wrangler config template and the installation guide. Manual installation requires a D1 database, the `DB` binding, secrets, variables, Cron and Email Routing to be configured separately.
 
 ## MHDLabs production deployment
 
