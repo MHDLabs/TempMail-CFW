@@ -1,4 +1,4 @@
-# Architecture — Telegram-first TempMail-CFW
+# Architecture: Telegram-first TempMail-CFW
 
 ## Status
 
