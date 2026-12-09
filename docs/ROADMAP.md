@@ -1,8 +1,9 @@
 # Roadmap — TempMail-CFW Telegram-first rebuild
 
 ## Status (2026-12-09)
-**v0.2.0 is deployed with post-audit hardening.** The current main commit passed [CI run](https://github.com/MHDLabs/TempMail-CFW/actions/runs/48253498249) with 165 tests, typecheck, format check and Wrangler dry-run. Production deployment and webhook verification passed in [Deploy run](https://github.com/MHDLabs/TempMail-CFW/actions/runs/48253498174). Production Worker version: `337406a2-6b5e-44f8-8be9-17a64acf72b4`. Real user interaction, live Email Routing verification, unrestricted `npm audit`, and load testing remain separate checks.
+**v0.2.0 runtime is deployed on the MHDLabs production Worker.** CI run [#48253498249](https://github.com/MHDLabs/TempMail-CFW/actions/runs/48253498249) passed 165 tests, typecheck, format check and Wrangler dry-run. Production deployment, D1 migration application and Telegram webhook verification passed in [Deploy run #48253498174](https://github.com/MHDLabs/TempMail-CFW/actions/runs/48253498174). Production Worker version: `337406a2-6b5e-44f8-8be9-17a64acf72b4`; deployed runtime commit: `6c5cbe88ece98c35b249549dcfd76b9636780437`.
 
+The latest `main` commits contain documentation and release preparation only. They are not a new production deployment. No Git tag or GitHub Release has been created. Real-user interaction, live Email Routing verification, unrestricted `npm audit` and load testing remain separate checks.
 ## Delivery rules
 - Work on main unless owner requests another branch.
 - Complete phases in order; each ends with tests and a Persian report.
@@ -85,14 +86,14 @@ Acceptance: met. External-consumer confirmation remains an owner check.
 ## Phase 11 — Production readiness
 - [x] Full tests, typecheck, format check and Worker dry-run pass locally.
 - [x] Migrations, permissions and deployment ordering reviewed.
-- [x] GitHub Actions secrets and secret synchronization documented (4 secrets; account ID in `wrangler.toml`).
+- [x] GitHub Actions secrets and secret synchronization documented (4 secrets; production account ID isolated in `wrangler.production.toml`).
 - [x] Telegram webhook setup instructions documented.
 - [x] Security and retention review (docs/SECURITY-AUDIT.md, docs/DATA-RETENTION.md).
 - [x] CHANGELOG/release checklist updated with honest verification status.
 - [x] CI green on runtime commit (165 tests; run #48253498249).
 - [x] Automatic deployment and remote migrations verified in run #48253498174.
 - [x] Final report distinguishes deployment evidence from remaining live checks.
-Acceptance: open items are exactly the three above. No manual deploy for routine code updates; no unapproved live test claimed.
+Acceptance: production deployment and webhook setup were verified in run #48253498174. Remaining operational checks are listed above; no unapproved live test is claimed.
 
 ## Post-audit hardening (2026-12-09)
 - [x] D1 errors are no longer treated as duplicate Telegram updates.
@@ -106,3 +107,12 @@ Acceptance: open items are exactly the three above. No manual deploy for routine
 
 ## Definition of done
 Every phase has evidence, tests pass, docs match implementation, the existing email Worker deploys via Actions, and remaining operational limitations are disclosed. Live deployment evidence is the only outstanding part.
+
+
+## Release packaging (2026-12-09)
+- [x] Split portable `wrangler.toml` from MHDLabs production config.
+- [x] Restrict production deploy and diagnostics workflows to the canonical repository.
+- [x] Add tag-triggered workflow to build a single-file Worker and publish release assets.
+- [x] Document Cloudflare Deploy button and manual Dashboard installation.
+- [ ] Validate the Cloudflare Deploy button and manual bundle in a separate Cloudflare account before the first public release.
+- [ ] Owner approval to create the first version tag and GitHub Release.
