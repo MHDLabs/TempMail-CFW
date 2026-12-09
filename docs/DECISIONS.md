@@ -53,3 +53,6 @@ Reversing an accepted decision requires an explicit owner decision and an update
 - Portable `wrangler.toml` omits the account ID and D1 database ID so each installation provisions its own resources.
 - `wrangler.production.toml` retains the MHDLabs production Worker/database identity and is used only by the canonical repository's guarded production workflow.
 - `wrangler.build.toml` contains a dummy D1 UUID for dry-run bundling only; it must never be deployed.
+
+
+| D-036 | A standalone web panel outside Telegram is a separate post-release phase; do not restore the retired React panel/API without a fresh design and security review |
