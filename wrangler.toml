@@ -4,11 +4,12 @@ compatibility_date = "2026-09-10"
 compatibility_flags = ["nodejs_compat"]
 
 # Portable template for independent deployments.
-# Intentionally omit database_id: Wrangler/Cloudflare can provision a new
-# D1 database from this binding during deployment.
+# Zero UUID is a provisioning placeholder. Cloudflare Deploy replaces it
+# with a new D1 database ID in the cloned repository during setup.
 [[d1_databases]]
 binding = "DB"
 database_name = "tempmail-cfw"
+database_id = "00000000-0000-0000-0000-000000000000"
 migrations_dir = "migrations"
 
 [vars]
