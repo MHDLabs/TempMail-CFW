@@ -64,7 +64,7 @@ describe("validateAttachment", () => {
     expect(check.warning ?? "").not.toContain("type-mismatch");
   });
 
-// prettier-ignore
+  // prettier-ignore
   it("distinguishes WebP and WAV RIFF containers", () => {
     const webp = validateAttachment({
       filename: "image.webp",

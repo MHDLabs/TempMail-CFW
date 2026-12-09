@@ -37,14 +37,20 @@ const MULTIPART = [
 ].join("\r\n");
 
 describe("parseMime", () => {
-// prettier-ignore
+  // prettier-ignore
   it("distinguishes an oversized stream from an underlying stream failure", async () => {
     const oversized = new ReadableStream<Uint8Array>({
       start(controller) { controller.enqueue(new Uint8Array(8)); controller.close(); },
     });
     await expect(readStreamBounded(oversized, 4)).rejects.toBeInstanceOf(PayloadTooLargeError);
-    const broken = new ReadableStream<Uint8Array>({ pull() { throw new Error("temporary stream failure"); } });
-    await expect(readStreamBounded(broken, 1024)).rejects.toThrow("temporary stream failure");
+    const broken = new ReadableStream<Uint8Array>({
+      pull() {
+        throw new Error("temporary stream failure");
+      },
+    });
+    await expect(readStreamBounded(broken, 1024)).rejects.toThrow(
+      "temporary stream failure",
+    );
   });
 
   it("parses headers, body, and Message-ID", async () => {
