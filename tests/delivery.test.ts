@@ -310,9 +310,7 @@ describe("processOutbox attachment delivery", () => {
     expect(att?.status).toBe("failed");
   });
 
-  it(
-    "prevents a stale lease owner from completing a reclaimed row",
-    async () => {
+  it("prevents a stale lease owner from completing a reclaimed row", async () => {
     const { e, inboxId, message } = await setup();
     const rowId = await enqueue(e, "notify", { messageId: message.id, inboxId });
     const firstToken = "worker-a";
