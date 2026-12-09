@@ -3,13 +3,13 @@ import type { Env, OutboxRow } from "../types/env";
 
 export async function enqueueOutbox(
   env: Env,
-  row: Omit<OutboxRow, "status" | "attempts" | "leased_until" | "error" | "updated_at">,
+  row: Omit<OutboxRow, "status" | "attempts" | "leased_until" | "lease_token" | "error" | "updated_at">,
 ): Promise<void> {
   const db = getDb(env);
   await db
     .prepare(
       `INSERT INTO notification_outbox
-        (id, kind, inbox_id, message_id, attachment_id, chat_id, payload, status, attempts, next_attempt_at, leased_until, error, created_at, updated_at)
+        (id, kind, inbox_id, message_id, attachment_id, chat_id, payload, status, attempts, next_attempt_at, leased_until, lease_token, error, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', 0, ?, NULL, NULL, ?, ?)`,
     )
     .bind(
@@ -34,7 +34,7 @@ export async function claimDueOutbox(
   chatId?: number,
 ): Promise<OutboxRow[]> {
   const db = getDb(env);
-  const base = `SELECT id, kind, inbox_id, message_id, attachment_id, chat_id, payload, status, attempts, next_attempt_at, leased_until, error, created_at, updated_at
+  const base = `SELECT id, kind, inbox_id, message_id, attachment_id, chat_id, payload, status, attempts, next_attempt_at, leased_until, lease_token, error, created_at, updated_at
      FROM notification_outbox
      WHERE ((status = 'pending' AND next_attempt_at <= ?)
         OR (status = 'processing' AND leased_until IS NOT NULL AND leased_until <= ?))`;
@@ -69,27 +69,28 @@ export async function tryClaimRow(
   id: string,
   leasedUntil: string,
   nowIso: string,
+  leaseToken = crypto.randomUUID(),
 ): Promise<boolean> {
   const db = getDb(env);
   const result = await db
     .prepare(
       `UPDATE notification_outbox
-       SET status = 'processing', leased_until = ?, updated_at = ?
+       SET status = 'processing', leased_until = ?, lease_token = ?, updated_at = ?
        WHERE id = ? AND (status = 'pending' OR (status = 'processing' AND leased_until IS NOT NULL AND leased_until <= ?))`,
     )
-    .bind(leasedUntil, nowIso, id, nowIso)
+    .bind(leasedUntil, leaseToken, nowIso, id, nowIso)
     .run();
   const changes = (result.meta as { changes?: number } | undefined)?.changes ?? 0;
   return changes > 0;
 }
 
-export async function markOutboxDone(env: Env, id: string, nowIso: string): Promise<void> {
+export async function markOutboxDone(env: Env, id: string, nowIso: string, leaseToken: string): Promise<void> {
   const db = getDb(env);
   await db
     .prepare(
-      "UPDATE notification_outbox SET status = 'done', leased_until = NULL, error = NULL, updated_at = ? WHERE id = ?",
+      "UPDATE notification_outbox SET status = 'done', leased_until = NULL, lease_token = NULL, error = NULL, updated_at = ? WHERE id = ? AND status = 'processing' AND lease_token = ?",
     )
-    .bind(nowIso, id)
+    .bind(nowIso, id, leaseToken)
     .run();
 }
 
@@ -100,13 +101,14 @@ export async function markOutboxRetry(
   nextAttemptAt: string,
   error: string,
   nowIso: string,
+  leaseToken: string,
 ): Promise<void> {
   const db = getDb(env);
   await db
     .prepare(
-      "UPDATE notification_outbox SET status = 'pending', leased_until = NULL, attempts = ?, next_attempt_at = ?, error = ?, updated_at = ? WHERE id = ?",
+      "UPDATE notification_outbox SET status = 'pending', leased_until = NULL, lease_token = NULL, attempts = ?, next_attempt_at = ?, error = ?, updated_at = ? WHERE id = ? AND status = 'processing' AND lease_token = ?",
     )
-    .bind(attempts, nextAttemptAt, error.slice(0, 500), nowIso, id)
+    .bind(attempts, nextAttemptAt, error.slice(0, 500), nowIso, id, leaseToken)
     .run();
 }
 
@@ -116,13 +118,14 @@ export async function markOutboxFailed(
   attempts: number,
   error: string,
   nowIso: string,
+  leaseToken: string,
 ): Promise<void> {
   const db = getDb(env);
   await db
     .prepare(
-      "UPDATE notification_outbox SET status = 'failed', leased_until = NULL, attempts = ?, error = ?, updated_at = ? WHERE id = ?",
+      "UPDATE notification_outbox SET status = 'failed', leased_until = NULL, lease_token = NULL, attempts = ?, error = ?, updated_at = ? WHERE id = ? AND status = 'processing' AND lease_token = ?",
     )
-    .bind(attempts, error.slice(0, 500), nowIso, id)
+    .bind(attempts, error.slice(0, 500), nowIso, id, leaseToken)
     .run();
 }
 
@@ -130,7 +133,7 @@ export async function resetOutboxRow(env: Env, id: string, nowIso: string): Prom
   const db = getDb(env);
   await db
     .prepare(
-      "UPDATE notification_outbox SET status = 'pending', leased_until = NULL, attempts = 0, next_attempt_at = ?, error = NULL, updated_at = ? WHERE id = ?",
+      "UPDATE notification_outbox SET status = 'pending', leased_until = NULL, lease_token = NULL, attempts = 0, next_attempt_at = ?, error = NULL, updated_at = ? WHERE id = ?",
     )
     .bind(nowIso, nowIso, id)
     .run();
@@ -141,7 +144,7 @@ export async function findOutboxById(env: Env, id: string): Promise<OutboxRow | 
   return (
     (await db
       .prepare(
-        "SELECT id, kind, inbox_id, message_id, attachment_id, chat_id, payload, status, attempts, next_attempt_at, leased_until, error, created_at, updated_at FROM notification_outbox WHERE id = ?",
+        "SELECT id, kind, inbox_id, message_id, attachment_id, chat_id, payload, status, attempts, next_attempt_at, leased_until, lease_token, error, created_at, updated_at FROM notification_outbox WHERE id = ?",
       )
       .bind(id)
       .first<OutboxRow>()) ?? null
@@ -157,7 +160,7 @@ export async function listOutbox(
   const db = getDb(env);
   const res = await db
     .prepare(
-      `SELECT id, kind, inbox_id, message_id, attachment_id, chat_id, payload, status, attempts, next_attempt_at, leased_until, error, created_at, updated_at
+      `SELECT id, kind, inbox_id, message_id, attachment_id, chat_id, payload, status, attempts, next_attempt_at, leased_until, lease_token, error, created_at, updated_at
        FROM notification_outbox WHERE status = ? ORDER BY next_attempt_at ASC, created_at ASC LIMIT ? OFFSET ?`,
     )
     .bind(status, limit, offset)
