@@ -16,7 +16,7 @@
 ### Verification status
 - CI run [#48253498249](https://github.com/MHDLabs/TempMail-CFW/actions/runs/48253498249): 165 tests, typecheck, format check and Wrangler dry-run passed.
 - Production deployment and D1 migration application passed in [run #48253498174](https://github.com/MHDLabs/TempMail-CFW/actions/runs/48253498174).
-- The production workflow was verified again after configuration separation in [run #48264267137](https://github.com/MHDLabs/TempMail-CFW/actions/runs/48264267137). Runtime source remained unchanged.
+- The production workflow was verified again after configuration separation in [run #48265330539](https://github.com/MHDLabs/TempMail-CFW/actions/runs/48265330539). Runtime source remained unchanged.
 - Telegram webhook registration was verified in the same deployment run.
 - Not verified: end-user interaction, live Email Routing delivery, unrestricted `npm audit` and load testing. These remain separate operational checks.
 
