@@ -8,10 +8,11 @@ This checklist covers a source release and the published Cloudflare installation
 - [ ] Read the current [Roadmap](ROADMAP.md), [Security audit](SECURITY-AUDIT.md) and [Data retention](DATA-RETENTION.md).
 - [ ] Confirm all migrations are forward-only and included in `migrations/`.
 - [ ] Confirm the portable `wrangler.toml` has no MHDLabs account ID or production D1 identifier.
+- [ ] Confirm `wrangler.build.toml` is used only for dry-run bundling and is never deployed.
 - [ ] Confirm `wrangler.production.toml` still points to the existing MHDLabs Worker and D1 database.
 - [ ] Run `npm ci --legacy-peer-deps`.
 - [ ] Run `npm run check` (format, typecheck and tests).
-- [ ] Run `npm run build` (portable Wrangler dry-run).
+- [ ] Run `npm run build` (build-only Wrangler dry-run using `wrangler.build.toml`).
 - [ ] Run a production-config dry-run: `npx wrangler deploy --config wrangler.production.toml --dry-run`.
 - [ ] Run `npm audit` from an unrestricted network and record the result. The previous development sandbox could not reach the registry.
 - [ ] Review changed docs and confirm all claims distinguish local tests, CI, deployment and live user testing.
