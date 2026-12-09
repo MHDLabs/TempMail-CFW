@@ -143,6 +143,7 @@ describe("processOutbox notify delivery", () => {
   });
 });
 
+// prettier-ignore
 describe("processOutbox attachment delivery", () => {
   async function setupAttachment() {
     const base = await setup();
