@@ -1,0 +1,78 @@
+name: Build and publish Worker release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build Worker and publish GitHub Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout tagged source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci --legacy-peer-deps
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Format check
+        run: npm run format:check
+
+      - name: Build portable Worker bundle
+        run: npx wrangler deploy --dry-run --outdir release-build
+
+      - name: Prepare single-file Worker and deployment package
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t bundles < <(find release-build -maxdepth 1 -type f -name "*.js" ! -name "*.map" -print)
+          if [ "${#bundles[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly one bundled JavaScript file, found ${#bundles[@]}."
+            find release-build -maxdepth 2 -type f -print
+            exit 1
+          fi
+
+          mkdir -p release-package/migrations
+          cp "${bundles[0]}" worker.js
+          cp worker.js release-package/worker.js
+          cp migrations/*.sql release-package/migrations/
+          cp docs/INSTALL-CLOUDFLARE.md release-package/INSTALL-CLOUDFLARE.md
+          cp LICENSE release-package/LICENSE
+          (cd release-package && zip -qr ../tempmail-cfw-deployment.zip .)
+          sha256sum worker.js tempmail-cfw-deployment.zip > SHA256SUMS
+
+      - name: Create GitHub Release and upload assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create "${GITHUB_REF_NAME}" \
+            worker.js \
+            tempmail-cfw-deployment.zip \
+            SHA256SUMS \
+            --verify-tag \
+            --generate-notes \
+            --title "TempMail-CFW ${GITHUB_REF_NAME}"

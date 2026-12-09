@@ -1,0 +1,29 @@
+name = "email"
+main = "src/index.ts"
+compatibility_date = "2026-09-10"
+compatibility_flags = ["nodejs_compat"]
+account_id = "1e7b75054f8da24cc11a0e011f0cf2d8"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "tempmail-cfw"
+database_id = "01a5c9c9-c319-48c0-8a3e-5cf990bdd8ea"
+migrations_dir = "migrations"
+
+[vars]
+EMAIL_DOMAINS = "myemailcfw.kdns.fr"
+INBOX_TTL_SECONDS = "86400"
+MIN_LIFETIME_SECONDS = "300"
+MAX_LIFETIME_SECONDS = "604800"
+MAX_ACTIVE_INBOXES = "5"
+MAX_MESSAGES_PER_INBOX = "50"
+MAX_MESSAGE_SIZE_BYTES = "1048576"
+MAX_BODY_CHARS = "200000"
+MAX_NAME_LENGTH = "32"
+MAX_ATTACHMENT_SIZE_BYTES = "524288"
+MAX_ATTACHMENTS_TOTAL_BYTES = "786432"
+MAX_PENDING_ATTACHMENT_BYTES = "20971520"
+MAX_DELIVERY_ATTEMPTS = "5"
+
+[triggers]
+crons = ["*/5 * * * *"]

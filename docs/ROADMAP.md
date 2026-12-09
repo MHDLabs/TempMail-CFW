@@ -89,9 +89,9 @@ Acceptance: met. External-consumer confirmation remains an owner check.
 - [x] Telegram webhook setup instructions documented.
 - [x] Security and retention review (docs/SECURITY-AUDIT.md, docs/DATA-RETENTION.md).
 - [x] CHANGELOG/release checklist updated with honest verification status.
-- [ ] CI green on the pushed commit — pending push; verify via the Actions run.
-- [ ] Automatic deployment valid + remote migrations applied — verify from the deploy workflow run logs.
-- [ ] Final Persian report with unverified live checks disclosed — the parent agent's handoff report.
+- [x] CI green on runtime commit (165 tests; run #48253498249).
+- [x] Automatic deployment and remote migrations verified in run #48253498174.
+- [x] Final report distinguishes deployment evidence from remaining live checks.
 Acceptance: open items are exactly the three above. No manual deploy for routine code updates; no unapproved live test claimed.
 
 ## Post-audit hardening (2026-12-09)

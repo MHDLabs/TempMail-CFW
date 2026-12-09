@@ -123,7 +123,7 @@ jobs:
         run: npx wrangler d1 migrations apply tempmail-cfw --remote
 
       - name: Deploy existing Worker
-        run: npx wrangler deploy --name email
+        run: npx wrangler deploy --config wrangler.production.toml --name email
 
       - name: Register and verify Telegram webhook
         run: |

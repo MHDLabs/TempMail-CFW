@@ -8,6 +8,7 @@ permissions:
 
 jobs:
   tail:
+    if: ${{ github.repository == 'MHDLabs/TempMail-CFW' }}
     name: Inspect live Telegram webhook traffic
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -53,4 +54,4 @@ jobs:
           set -euo pipefail
           echo "LIVE_TAIL_READY: Send /start to the Telegram bot now."
           timeout --signal=INT --kill-after=10s 180s \
-            npx wrangler tail email --format pretty
+            npx wrangler tail email --config wrangler.production.toml --format pretty

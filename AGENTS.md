@@ -3,11 +3,13 @@
 Permanent operating contract for every coding agent, including Muse.
 
 ## Source of truth
-Read README.md, PRODUCT.md, docs/DECISIONS.md, docs/ARCHITECTURE.md, docs/TELEGRAM-BOT.md, docs/D1-SCHEMA.md, docs/SECURITY.md, docs/ROADMAP.md, docs/DEVELOPMENT.md and docs/DEPLOYMENT.md before implementation.
 
-The Telegram-first documents define the target. Existing REST routes, React UI and historical migrations describe the current implementation only.
+Read `README.md`, `PRODUCT.md`, `docs/DECISIONS.md`, `docs/ARCHITECTURE.md`, `docs/TELEGRAM-BOT.md`, `docs/D1-SCHEMA.md`, `docs/SECURITY.md`, `docs/ROADMAP.md`, `docs/DEVELOPMENT.md` and `docs/DEPLOYMENT.md` before implementation.
+
+The current product is Telegram-first. Legacy REST/OpenAPI material is historical and does not describe a supported public API.
 
 ## Engineering style
+
 - Ponytail: smallest complete change; reuse platform APIs and installed dependencies.
 - Inspect callers, tests, fixtures, configuration and exports before shared changes.
 - Avoid speculative abstractions, unnecessary dependencies, fake data and dead controls.
@@ -15,9 +17,10 @@ The Telegram-first documents define the target. Existing REST routes, React UI a
 - Never claim checks passed unless actually executed.
 
 ## Product invariants
-- Telegram is the only user-facing interface; no standalone web panel or Mini App.
+
+- Telegram is the only user-facing interface; no standalone web panel or Mini App in the current product.
 - User and administrator dashboards are separate menu trees in the same bot.
-- Exactly one administrator, configured by TELEGRAM_ADMIN_ID.
+- Exactly one administrator, configured by `TELEGRAM_ADMIN_ID`.
 - Only approved users; no public registration.
 - Telegram user ID is the canonical user identity and inbox ownership boundary.
 - Email Routing is inbound-only; never add outbound SMTP or open-relay behavior.
@@ -29,6 +32,7 @@ The Telegram-first documents define the target. Existing REST routes, React UI a
 - Never rewrite a migration that may have reached a real database.
 
 ## Telegram rules
+
 - Read current official Bot API docs before implementing request/response payloads.
 - Use Rich Messages for structured dashboards where supported; set RTL for Persian.
 - Keep sendMessage + Inline Keyboard fallback.
@@ -39,6 +43,7 @@ The Telegram-first documents define the target. Existing REST routes, React UI a
 - Never log bot tokens, webhook secrets, complete email bodies or attachment bytes.
 
 ## Data and reliability
+
 - Parameterized D1 queries and database uniqueness constraints.
 - CSPRNG for generated addresses and opaque IDs.
 - Deduplicate Telegram update_id and email Message-ID (with fallback fingerprint).
@@ -49,20 +54,27 @@ The Telegram-first documents define the target. Existing REST routes, React UI a
 - Enforce size limits before storage and forwarding.
 
 ## Secrets and deployment
-- Never commit secrets, .dev.vars, bot tokens, Telegram IDs or Cloudflare credentials.
-- `postal-mime` must stay at >= 4.2.1: earlier versions carry CVE-2026-125756 and CVE-2026-124016 against untrusted inbound mail. Do not downgrade without a recorded owner decision.
-- Runtime Telegram values come from GitHub Actions secrets and are synchronized to Worker secrets by deploy workflow.
-- One Cloudflare auth secret: CLOUDFLARE_API_TOKEN. Account ID remains in wrangler.toml.
-- Production Worker remains named email.
-- Work directly on main unless owner requests another branch.
-- Do not run wrangler deploy manually. Runtime changes pushed to main deploy through Actions after checks.
+
+- Never commit secrets, `.dev.vars`, bot tokens, Telegram IDs or Cloudflare credentials.
+- `postal-mime` must stay at >= 4.2.1 unless an explicit owner decision changes it.
+- Runtime Telegram values are Worker secrets; canonical production Actions also holds the source values for controlled synchronization.
+- `wrangler.toml` is the portable template: no MHDLabs account or production D1 identifiers.
+- `wrangler.production.toml` contains the existing MHDLabs production account/database identifiers. Only the canonical owner workflow may use it.
+- Production Worker remains named `email`.
+- Production deploy runs only through GitHub Actions from `main`; never run it manually.
+- Production Actions jobs must remain guarded by `github.repository == 'MHDLabs/TempMail-CFW'`.
 - No live production tests, webhook changes or real-user messages without explicit owner approval.
-- D1 migrations are applied by Actions before deployment. Prefer additive/backward-compatible migrations. Destructive migrations need explicit approval and backup/rollback plan.
+- D1 migrations are applied before production deployment. Prefer additive/backward-compatible migrations. Destructive migrations need explicit approval and backup/rollback plan.
+- Tag pushes matching `v*` create Release assets; do not create a tag or Release without explicit owner approval.
 
 ## Phase discipline
-Follow docs/ROADMAP.md in order. Before each phase, state scope, paths, assumptions and risks. Complete acceptance criteria and tests before reporting. Stop and ask if a decision could cause data loss. Keep docs, schema, tests and implementation synchronized.
+
+Follow `docs/ROADMAP.md` in order. Before each phase, state scope, paths, assumptions and risks. Complete acceptance criteria and tests before reporting. Stop and ask if a decision could cause data loss. Keep docs, schema, tests and implementation synchronized.
 
 ## Verification and reporting
-Run relevant checks: npm run typecheck, npm test, npm run format:check, Worker dry-run/build, and legacy web checks only while web/ exists. Add focused tests for ownership, expiry, webhook auth, duplicate updates, ingestion, retry and cleanup.
+
+Run relevant checks: `npm run typecheck`, `npm test`, `npm run format:check`, portable Worker dry-run, and production-config dry-run when applicable.
 
 Report in Persian: changes, files, checks and results, residual risks, and whether the push triggers production deployment. Never claim production behavior was verified without an authorized live test.
+
+*Built with care by MHDLabs.*

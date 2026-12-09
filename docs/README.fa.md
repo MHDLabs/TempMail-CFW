@@ -1,39 +1,88 @@
 # TempMail-CFW | راهنمای فارسی
 
-**سرویس ایمیل موقت تلگرام‌محور روی Cloudflare Workers**
+**سرویس ایمیل موقت تلگرام‌محور با Cloudflare Workers**
 
-هدف بازطراحی این است که کاربر تمام کارهایش را داخل ربات تلگرام انجام دهد. پنل وب مستقل در محصول نهایی وجود ندارد. پنل کاربر و پنل مدیریت دو داشبورد مجزا در همان ربات هستند.
+TempMail-CFW به کاربران تأییدشده اجازه می‌دهد آدرس ایمیل موقت بسازند و پیام‌ها را مستقیماً در ربات تلگرام دریافت و مدیریت کنند. مدیر سرویس نیز داشبورد جداگانه‌ای در همان ربات دارد.
 
-> وضعیت فعلی (۸ دسامبر ۲۰۲۶): پیاده‌سازی تلگرام‌محور در کد کامل شده است (نسخه ۰٫۲٫۰) و ۱۴۸ تست خودکار به‌صورت محلی قبول شده‌اند. دیپلوی production و اعمال migration روی دیتابیس واقعی هنوز تأیید نشده‌اند و فقط از طریق GitHub Actions و با تأیید مالک انجام می‌شوند.
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/MHDLabs/TempMail-CFW)
 
-## معماری مقصد
-- Cloudflare Workers برای اجرای برنامه
-- Cloudflare Email Routing برای دریافت ایمیل
-- Cloudflare D1 برای کاربران، اینباکس‌ها، پیام‌ها، تنظیمات و پیوست‌های موقت
-- Telegram Bot API و Rich Messages برای تمام تعاملات
-- GitHub Actions برای تست، اعمال Migration و دیپلوی Worker فعلی با نام email
+> دکمهٔ بالا مخزن عمومی را به حساب GitHub شما کپی می‌کند و از Cloudflare Workers Builds برای ساخت و استقرار استفاده می‌کند. این روش با نصب فایل آمادهٔ `worker.js` از بخش Releases فرق دارد. پس از استقرار، ساخت ربات تلگرام، تنظیم Secretها و Email Routing همچنان بر عهدهٔ شماست.
 
-## امکانات
-ساخت آدرس تصادفی/سفارشی، انتخاب دامنه و اعتبار، مدیریت Inbox، اعلان فوری و Refresh، نمایش OTP، ارسال پیوست کوچک، داشبورد مدیریتی مستقل، زبان فارسی و انگلیسی.
+## ✨ امکانات
 
-## محدودیت‌های قطعی
-بدون پنل وب یا Mini App، بدون API عمومی محصول، بدون ثبت‌نام عمومی، فقط یک مدیر ثابت، بدون R2 و SMTP خروجی، فقط D1 برای داده‌های برنامه.
+- ساخت آدرس تصادفی یا سفارشی و انتخاب دامنه‌های فعال.
+- دسترسی خصوصی فقط برای کاربران تأییدشده و یک مدیر ثابت.
+- داشبورد فارسی و انگلیسی با پشتیبانی از RTL.
+- اعلان ایمیل جدید، جست‌وجو، نمایش OTP و مدیریت پیام‌ها.
+- ارسال پیوست‌های کوچک از طریق تلگرام با نگهداری موقت در D1.
+- صف تحویل پایدار، تلاش مجدد محدود، حذف تکراری‌ها و پاک‌سازی زمان‌بندی‌شده.
+- استفاده از Cloudflare D1 به‌عنوان تنها پایگاه دادهٔ برنامه.
 
-## GitHub Actions Secrets
-در GitHub → Settings → Secrets and variables → Actions این موارد را ثبت کنید:
-- CLOUDFLARE_API_TOKEN
-- TELEGRAM_BOT_TOKEN
-- TELEGRAM_ADMIN_ID
-- TELEGRAM_WEBHOOK_SECRET
+## معماری
 
-Account ID از قبل در wrangler.toml قرار دارد و به Secret جداگانه نیاز نیست. هیچ مقدار محرمانه‌ای نباید در Git ذخیره شود.
+- **Cloudflare Workers:** اجرای برنامه و دریافت Webhook تلگرام.
+- **Cloudflare Email Routing:** دریافت ایمیل‌های ورودی.
+- **Cloudflare D1:** کاربران، اینباکس‌ها، پیام‌ها، تنظیمات، صف تحویل و بایت‌های موقت پیوست.
+- **Telegram Bot API:** تنها رابط کاربری محصول.
 
-## شروع توسعه
-1. [نقشه‌راه](ROADMAP.md) را بخوانید.
-2. [قرارداد ایجنت](../AGENTS.md) و [تصمیم‌های قطعی](DECISIONS.md) را رعایت کنید.
-3. معماری و مدل داده را مطالعه کنید.
-4. مراحل را به‌ترتیب پیاده‌سازی و تست کنید.
-5. Push کد به main پس از موفقیت بررسی‌ها Worker موجود email را خودکار به‌روزرسانی می‌کند.
+در معماری فعلی پنل وب مستقل، Mini App، API عمومی محصول، SMTP خروجی، R2، KV، Durable Objects یا صف خارجی وجود ندارد.
 
-## اسناد
-[محصول](../PRODUCT.md) · [معماری](ARCHITECTURE.md) · [ربات تلگرام](TELEGRAM-BOT.md) · [D1](D1-SCHEMA.md) · [امنیت](SECURITY.md) · [توسعه](DEVELOPMENT.md) · [دیپلوی](DEPLOYMENT.md) · [نقشه‌راه](ROADMAP.md)
+## روش‌های استقرار
+
+### ۱. استقرار مستقیم از Cloudflare
+
+از دکمهٔ Deploy بالای صفحه استفاده کنید. Cloudflare مخزن را به GitHub شما کپی می‌کند، منابع پشتیبانی‌شده مثل D1 را بر اساس تنظیمات Wrangler آماده می‌کند و Worker را با Workers Builds می‌سازد.
+
+راهنمای کامل: [استقرار و پیکربندی Cloudflare](DEPLOYMENT.md)
+
+### ۲. نصب دستی از GitHub Release
+
+با Push یک Tag از الگوی `v*`، فرایند ساخت Release اجرا می‌شود. فایل‌های انتشار شامل موارد زیر خواهند بود:
+
+- `worker.js`: کد نهایی Bundle‌شده و تک‌فایلی Worker.
+- `tempmail-cfw-deployment.zip`: فایل Worker، تمام Migrationهای SQL و راهنمای نصب دستی.
+- `SHA256SUMS`: هش فایل‌های انتشار برای بررسی صحت دانلود.
+
+فایل‌ها را از [GitHub Releases](https://github.com/MHDLabs/TempMail-CFW/releases) دریافت کنید و [راهنمای نصب دستی](INSTALL-CLOUDFLARE.md) را دنبال کنید.
+
+فایل Bundle فقط کد برنامه است؛ شامل توکن‌ها نیست و به‌تنهایی دیتابیس، ربات تلگرام یا Email Routing را ایجاد و پیکربندی نمی‌کند.
+
+## وضعیت پروژه
+
+- نسخهٔ فعلی: **0.2.0**
+- نام Worker محیط اصلی MHDLabs: `email`
+- Commit کد Runtime مستقرشده: `6c5cbe88ece98c35b249549dcfd76b9636780437`
+- آخرین CI: تعداد ۱۶۵ تست، TypeScript، بررسی فرمت و Wrangler dry-run موفق بوده‌اند.
+- استقرار Production و ثبت Webhook تلگرام در [اجرای Deploy](https://github.com/MHDLabs/TempMail-CFW/actions/runs/48253498174) تأیید شده است.
+- تغییرات فعلی مستندات و آماده‌سازی Release به معنی استقرار مجدد Production نیست.
+
+برای جزئیات به [نقشه‌راه](ROADMAP.md) و [چک‌لیست انتشار](RELEASE-CHECKLIST.md) مراجعه کنید.
+
+## توسعهٔ محلی
+
+نیازمندی‌ها: Node.js نسخهٔ ۲۲ یا بالاتر و npm.
+
+```sh
+npm ci --legacy-peer-deps
+npm run check
+npm run build
+```
+
+دستور `npm run build` فقط Bundle آزمایشی Wrangler را در پوشهٔ `dist/` می‌سازد و چیزی را Deploy نمی‌کند.
+
+## مستندات
+
+- [تعریف محصول](../PRODUCT.md)
+- [معماری](ARCHITECTURE.md)
+- [استقرار](DEPLOYMENT.md)
+- [نصب دستی Cloudflare](INSTALL-CLOUDFLARE.md)
+- [ربات تلگرام](TELEGRAM-BOT.md)
+- [ساختار D1 و Migrationها](D1-SCHEMA.md)
+- [امنیت](SECURITY.md) · [ممیزی امنیتی](SECURITY-AUDIT.md)
+- [نگهداری و حذف داده](DATA-RETENTION.md)
+- [راهنمای توسعه](DEVELOPMENT.md)
+- [نقشه‌راه](ROADMAP.md) · [تغییرات](../CHANGELOG.md)
+
+---
+
+*ساخته‌شده با دقت توسط MHDLabs.*

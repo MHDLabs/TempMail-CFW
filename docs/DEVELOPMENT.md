@@ -1,52 +1,57 @@
 # Development guide
 
 ## Before coding
-Read AGENTS.md, PRODUCT.md, docs/DECISIONS.md and the relevant phase documents. The Telegram-first implementation is in place; keep docs, schema, tests and implementation synchronized.
+
+Read `AGENTS.md`, `PRODUCT.md`, `docs/DECISIONS.md`, architecture, Telegram, D1, security, roadmap and deployment documents. Keep implementation, migrations, tests and documentation synchronized.
 
 ## Local setup
-Requirements: Node.js 22+ (postal-mime 4.x requires Node 20+), npm, a Cloudflare account for local Worker development. No Telegram bot or real mailbox is needed for the automated tests: they use an in-memory D1 double and a fake Telegram API.
 
-Commands:
-    npm ci
-    npm run typecheck
-    npm test
-    npm run format:check
-    npm run check        # format + typecheck + tests
-    npm run build        # Wrangler dry-run build (no deploy)
-    npm run dev          # wrangler dev (local Worker; needs .dev.vars for Telegram secrets — never commit it)
+Requirements: Node.js 22+, npm. Automated tests use an in-memory D1 double and a fake Telegram API; they do not need a real bot or mailbox.
 
-Never commit `.dev.vars`, `.env`, tokens or local database state. Never run `wrangler deploy` manually: production deploys only through GitHub Actions from `main`.
+```sh
+npm ci --legacy-peer-deps
+npm run typecheck
+npm test
+npm run format:check
+npm run check
+npm run build
+```
 
-## Module boundaries (as implemented)
-- `src/index.ts` — fetch/email/scheduled entry points only.
-- `src/config.ts` — settings precedence and config validation.
-- `src/repositories/` — parameterized D1 access, one module per aggregate.
-- `src/services/` — inbox lifecycle, email ingestion, delivery/outbox, cleanup, rate limiting, OTP.
-- `src/telegram/` — Bot API transport, Rich renderer, presenter/fallback, callback registry, screens, handler.
-- `src/email/` — MIME parsing, sanitization, attachment validation.
-- `src/i18n/` — fa/en dictionaries and formatting.
-- `src/utils/`, `src/security/`, `src/types/` — validation/errors/logging, CSPRNG, env/row types.
+`npm run build` runs Wrangler's dry-run bundler using the portable `wrangler.toml` and writes output to `dist/`. It does not deploy. The Release workflow uses this same portable configuration to produce the single-file `worker.js` artifact.
 
-Keep boundaries meaningful; avoid pass-through layers. Domain services must stay independent of Telegram transport.
+For local Worker development, use `wrangler dev`. Add local-only values to `.dev.vars`; never commit it.
+
+## Configuration files
+
+- `wrangler.toml`: portable defaults for independent deployments and Cloudflare Deploy to Cloudflare.
+- `wrangler.production.toml`: MHDLabs production account/database and Worker name. Used only by the canonical repository's production Actions workflow.
+- Never copy the production account/database IDs into a generic template, release asset or fork.
+- Production deploy commands must pass `--config wrangler.production.toml`.
 
 ## Testing strategy
-- `tests/helpers/fakeDb.ts` — an in-memory D1 double implementing the SQL shapes the repositories emit (constraints, leases, pagination, aggregates, batch rollback). Service/handler tests run against real SQL semantics, not mocked repositories.
-- `tests/helpers/fakeTelegram.ts` — records Telegram calls; can be scripted to throw per method (429/permanent/edit failures).
-- `tests/helpers/seed.ts` — approved/disabled users, domains, inboxes, settings rows.
-- `tests/migration.test.ts` — applies migrations 0001–0003 in order to a disposable in-memory SQLite DB (via a plain-Node helper, since Vite cannot resolve `node:sqlite`) and probes the partial unique indexes.
-- Coverage areas: address generation, validation, expiry, quotas and overrides; D1 constraints, ownership, dedupe; webhook secret + duplicate updates; callback ownership/expiry/admin-kind; Rich payloads + fallback; MIME fixtures; outbox leases/retries/429/permanent failures; attachment BLOB lifecycle and crash window; cleanup idempotency; migrations.
-- Tests are labelled by construction: everything here is mocked/fake — no real Telegram messages, no production D1, no destructive tests. Never test against real Telegram users or production mailboxes without explicit owner approval.
 
-## Baseline state (2026-12-08)
-- The three historical baseline type errors are gone (legacy token API removed with the old implementation).
-- `npm audit` is blocked in this sandbox (registry 403 `policy_denied`) — see docs/SECURITY-AUDIT.md. `postal-mime` was upgraded to 4.2.1 for two published CVEs; do not downgrade it.
-- Local checks on 2026-12-08: typecheck clean, 148/148 tests pass, format clean, Wrangler dry-run builds (D1-only bindings).
+- `tests/helpers/fakeDb.ts`: in-memory D1 double for repository SQL semantics.
+- `tests/helpers/fakeTelegram.ts`: records Bot API calls and simulates retryable/permanent failures.
+- `tests/helpers/seed.ts`: approved/disabled users, domains, inboxes and settings.
+- `tests/migration.test.ts`: applies numbered migrations to a disposable SQLite database.
+- Coverage includes ownership, quotas, expiry, dedupe, webhook auth, callbacks, Rich Message fallback, MIME parsing, outbox leases/retries, attachment lifecycle and cleanup.
 
-## Errors
-Classify validation/permanent input, authorization, not-found/expired, transient network/API, rate limit, D1/storage and permanent Telegram delivery errors. Return localized user-safe messages; keep diagnostics free of secrets and raw email content.
+Tests are mocked/fake by construction. They are not live Telegram, production D1, Email Routing or destructive tests.
 
-## Code quality
-Strict TypeScript, parameterized SQL, no broad `any` at trust boundaries, bounded reads, no silent data-changing fallbacks, minimal dependencies and tests for security-sensitive branches. Run `npm run check` before pushing.
+## Security and privacy
+
+Never commit `.dev.vars`, `.env`, Telegram credentials, Cloudflare API tokens, production database identifiers in portable configs, or local database state. Do not log bot tokens, webhook secrets, full email bodies or attachment bytes.
+
+Keep `postal-mime` at or above 4.2.1 unless a reviewed owner decision explicitly changes the dependency.
+
+## Release workflow
+
+A pushed tag matching `v*` runs `.github/workflows/release.yml`. It checks the tagged source, bundles with Wrangler, and creates a GitHub Release containing `worker.js`, a deployment ZIP with migrations and the install guide, and SHA-256 checksums. A normal push to `main` does not create a tag or Release.
+
+Do not create a test tag or publish a Release without explicit owner approval.
 
 ## Phase completion
-A phase is complete only when ROADMAP.md acceptance criteria are met, relevant tests actually ran, and a Persian report lists files, evidence and residual risks. Never claim CI/production verification without evidence from the actual workflow run.
+
+A phase is complete only when its acceptance criteria are met, relevant checks actually ran and a Persian report lists changed files, evidence and residual risks. Never claim CI or production verification without evidence from the actual workflow run.
+
+*Built with care by MHDLabs.*
