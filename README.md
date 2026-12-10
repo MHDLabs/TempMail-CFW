@@ -8,7 +8,6 @@ TempMail-CFW lets approved users create temporary inboxes and receive email dire
 
 > The Deploy button creates a copy of this public repository in your GitHub account and uses Cloudflare Workers Builds. It is not the same as installing the prebuilt Release asset. You still need your own Telegram bot, domain/Email Routing configuration and secrets.
 
-**فارسی:** [راهنمای فارسی](docs/README.fa.md)
 
 ## ✨ Features
 
