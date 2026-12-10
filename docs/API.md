@@ -22,7 +22,7 @@ The application receives Telegram updates through a webhook configured with setW
 - Accept only update types required by the product (`message`, `callback_query`).
 - Deduplicate by update_id.
 - Restrict initial interaction to private chats.
-- Return 200 promptly; update handling continues in `waitUntil`.
+- Acknowledge with `200` only after the update handler completes successfully. Transient handler failures return `503` so Telegram can retry; processing is not deferred to `waitUntil`.
 
 ## Telegram outbound interface
 Use only required Bot API methods:
