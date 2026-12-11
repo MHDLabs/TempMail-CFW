@@ -18,7 +18,7 @@ The service processes untrusted inbound email and private Telegram identity data
 - Use update_id deduplication.
 - Treat callback data as attacker-controlled.
 - Check actor, role, ownership, current status and expiry on every callback.
-- Admin ID must match configured secret exactly.
+- Admin ID must match the configured `TELEGRAM_ADMIN_ID` exactly.
 - Never add a user-facing admin promotion command.
 - Restrict initial operation to private chats.
 - Validate text, local parts, domains, TTL and search inputs.
@@ -34,7 +34,7 @@ The service processes untrusted inbound email and private Telegram identity data
 
 ## Email and MIME safety
 - Treat all sender-controlled fields as untrusted.
-- Bound raw size, parser memory and processing time.
+- Enforce a configured raw-message byte limit before MIME parsing and cap stored body/attachment output. There is no separate application-level MIME parser CPU timeout or independent parser-memory budget; the raw-message limit is the primary input bound, with execution also subject to Cloudflare runtime limits.
 - Sanitize HTML; never execute scripts, forms, remote content or unsafe URL schemes.
 - Prefer plain text in Telegram.
 - Never embed untrusted email HTML as trusted Rich Message markup.
