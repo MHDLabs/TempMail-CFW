@@ -39,7 +39,7 @@ The service processes untrusted inbound email and private Telegram identity data
 - Prefer plain text in Telegram.
 - Never embed untrusted email HTML as trusted Rich Message markup.
 - Normalize filenames; never use them as paths.
-- Verify MIME/bytes as well as filename extension.
+- Inspect selected file signatures (magic bytes) and compare them with the declared MIME type; filename extensions are warning signals, not proof of content.
 - Suspicious executables get a warning and are never executed.
 - OTP extraction is heuristic, not proof of authenticity.
 
@@ -50,7 +50,7 @@ The service processes untrusted inbound email and private Telegram identity data
 - Keep BLOBs only while upload is pending/retryable.
 - After upload, store file_id and delete raw bytes.
 - No public file URLs. Manual resend uses file_id when available.
-- Content is validated by magic bytes, not filename/declared type. Suspicious content is delivered with a warning, never silently blocked.
+- Signature detection covers selected formats only. It is heuristic, not antivirus or sandbox scanning; unknown formats can remain unclassified. Suspicious indicators produce a warning, not a malware verdict. Treat every attachment as untrusted.
 
 ## Database and state
 - Use prepared D1 statements and database constraints.
@@ -62,7 +62,7 @@ The service processes untrusted inbound email and private Telegram identity data
 - Never rewrite applied migrations.
 
 ## Abuse controls
-Rate-limit onboarding, inbox creation (10/hour), refresh/search (30/min) and admin operations (60/min) in D1. Apply per-user quotas, bound result counts, respect Telegram retry_after and use bounded backoff. Do not retry permanent errors indefinitely. Rate-limit storage failures fail open with a warning log (availability over strictness for non-critical paths); creation quotas are enforced by D1 unique constraints regardless.
+Implemented D1 fixed-window rate limits currently cover inbox creation (10/hour), message/inbox search (30/min), and selected administrator mutation callbacks (60/min): user approve/disable/remove, domain toggle, and outbox retry. Onboarding and `/refresh` are not currently rate-limited, and the `text_input` action is defined but has no active call site. Rate-limit storage failures fail open with a warning log, so these limits are abuse controls rather than hard security boundaries. Per-user active-inbox limits are checked before insertion, not atomically reserved; concurrent creations can exceed the configured count (see [Security audit](SECURITY-AUDIT.md)). Apply per-user quotas, bound result counts, respect Telegram `retry_after` and use bounded backoff. Do not retry permanent errors indefinitely.
 
 ## Dependency security
 - `postal-mime` is the only runtime dependency and parses untrusted inbound mail. It must stay at >= 4.2.1: earlier versions carry CVE-2026-125756 (High, sender spoofing) and CVE-2026-124016 (Medium, nested-multipart DoS). See docs/SECURITY-AUDIT.md.
